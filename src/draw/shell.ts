@@ -29,7 +29,11 @@ export class Shell {
     const dots: Dot[] = [];
     const [lo, hi] = [rings[0]![0], rings.at(-1)![0]];
     // Closer together at both ends, where it closes.
-    for (let i = 0; i <= 28; i += 1) for (let u = 0; u < 360; u += 10) dots.push(view.dot(this.at(u, mix(lo, hi, 0.5 - Math.cos((i / 28) * Math.PI) / 2))));
+    for (let i = 0; i <= 28; i += 1) {
+      const h = mix(lo, hi, 0.5 - Math.cos((i / 28) * Math.PI) / 2);
+      const ring = this.ring(h);
+      for (let u = 0; u < 360; u += 10) dots.push(view.dot(this.on(ring, u, h, 0)));
+    }
     this.outline = hull(dots);
   }
 
@@ -48,7 +52,9 @@ export class Shell {
   }
   /** `u` 0 is the front, 90 its left. `out` lifts it off the surface. */
   at(u: number, h: number, out = 0): Vec {
-    const [a, b, f] = this.ring(h);
+    return this.on(this.ring(h), u, h, out);
+  }
+  private on([a, b, f]: readonly [number, number, number], u: number, h: number, out: number): Vec {
     return add(this.base, rotate(this.turn, [(a + out) * Math.sin(u * RAD), h * this.height, f + (b + out) * Math.cos(u * RAD)]));
   }
   /** More than 0 is seen. */

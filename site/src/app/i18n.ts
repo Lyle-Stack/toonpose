@@ -1,4 +1,5 @@
-import type { BodyName, Handle, LONG, LoopName, OutfitName, Problem, WIDE } from "toonpose"
+import type { BodyName, GroupName, Handle, LONG, LoopName, OutfitName, Problem, WIDE } from "toonpose"
+import { LIBRARY, LOOPS } from "toonpose"
 
 /** The first language of the browser decides. There are two. */
 export const isZh = (navigator.languages[0] ?? navigator.language).toLowerCase().startsWith("zh")
@@ -13,19 +14,22 @@ export const OUTFIT: Names<OutfitName> = {
   jacket: t("外套", "Jacket"), tee: t("短袖", "T-shirt"), longSleeve: t("長袖", "Long sleeve"),
   blackSuit: t("黑西裝", "Black suit"), whiteSuit: t("白西裝", "White suit"), sport: t("運動服", "Sport"),
 }
-export const MOTION: Record<string, string> = {
-  wave: t("揮手", "Wave"), touchNose: t("摸鼻子", "Touch nose"), foldArms: t("抱胸", "Fold arms"), walk: t("走路", "Walk"),
-  run: t("跑步", "Run"), walkInAndWave: t("走進來揮手", "Walk in, wave"), jump: t("跳", "Jump"),
+export const GROUP: Names<GroupName> = {
+  walks: t("走路跑步", "Walk, run"), jumps: t("跳躍", "Jump"), rolls: t("翻滾空翻", "Roll, flip"), fights: t("武術與打鬥", "Fight"), heroes: t("遊戲與英雄", "Game, hero"), sky: t("天空", "Sky"),
+  balls: t("球類", "Ball"), gym: t("健身體操", "Gym"), office: t("辦公室", "Office"), life: t("日常生活", "Daily life"), feelings: t("情緒手勢", "Feelings"),
 }
 export const POSE: Record<string, string> = {
   stand: t("站", "Stand"), wave: t("揮手", "Wave"), point: t("指", "Point"), foldArms: t("抱胸", "Fold arms"), touchNose: t("摸鼻子", "Touch nose"),
   think: t("想", "Think"), cheer: t("歡呼", "Cheer"), sit: t("坐", "Sit"), crouch: t("蹲", "Crouch"), kick: t("踢", "Kick"),
 }
-export const MOOD: Record<string, string> = { calm: t("平靜", "Calm"), smile: t("笑", "Smile"), surprised: t("驚訝", "Surprised"), doubt: t("懷疑", "Doubt") }
-export const LOOP: Names<LoopName> = { walk: t("走路", "Walk"), run: t("跑步", "Run") }
-export const HAND: Record<string, string> = { relaxed: t("放鬆", "Relaxed"), open: t("張開", "Open"), fist: t("握拳", "Fist"), point: t("指", "Point") }
+export const MOOD: Record<string, string> = { calm: t("平靜", "Calm"), smile: t("笑", "Smile"), surprised: t("驚訝", "Surprised"), doubt: t("懷疑", "Doubt"), sad: t("難過", "Sad"), angry: t("生氣", "Angry"), sleep: t("睡著", "Asleep") }
+const entries = Object.values(LIBRARY).flatMap((group) => Object.entries(group as Record<string, { name: readonly [string, string] }>))
+export const LOOP = Object.fromEntries(entries.filter(([id]) => (LOOPS as readonly string[]).includes(id)).map(([id, { name }]) => [id, name[isZh ? 0 : 1]])) as Names<LoopName>
+export const HAND: Record<string, string> = { relaxed: t("放鬆", "Relaxed"), open: t("張開", "Open"), fist: t("握拳", "Fist"), point: t("指", "Point"), thumb: t("比讚", "Thumbs up"), peace: t("比 YA", "Peace") }
 export const SPOT: Record<string, string> = {
   nose: t("鼻子", "Nose"), chin: t("下巴", "Chin"), chest: t("胸口", "Chest"), belly: t("肚子", "Belly"), leftArm: t("左上臂", "Left arm"), rightArm: t("右上臂", "Right arm"),
+  mouth: t("嘴巴", "Mouth"), eyes: t("眼睛", "Eyes"), crown: t("頭頂", "Top of the head"), leftEar: t("左耳", "Left ear"), rightEar: t("右耳", "Right ear"),
+  leftHip: t("左腰", "Left hip"), rightHip: t("右腰", "Right hip"), leftKnee: t("左膝", "Left knee"), rightKnee: t("右膝", "Right knee"), desk: t("桌面", "Desk"), floor: t("地面", "Floor"),
 }
 export const LENGTH: Names<(typeof LONG)[number]> = {
   head: t("頭", "Head"), neck: t("脖子", "Neck"), torso: t("身體", "Torso"), arms: t("手臂", "Arms"), hands: t("手掌", "Hands"), legs: t("腿", "Legs"), feet: t("腳掌", "Feet"),

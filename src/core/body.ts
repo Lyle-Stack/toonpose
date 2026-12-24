@@ -26,6 +26,8 @@ export interface Body {
   foot: number;
   /** One arm or leg that is thicker or thinner than the other: 1 is the same. */
   only?: Partial<Record<LimbName, number>>;
+  /** Drawn like a person: limbs get thinner, and run into the trunk without a line between. */
+  isNatural?: boolean;
 }
 export type LimbName = "leftArm" | "rightArm" | "leftLeg" | "rightLeg";
 
@@ -53,23 +55,24 @@ export const BODIES = {
   toon: toon,
   longLegs: { ...toon, legWidth: [14, 12], shin: 86, thigh: 90 },
   real: {
-    armWidth: [15, 12],
+    armWidth: [22, 18],
     belly: 0,
-    depth: 25,
-    foot: 1.25,
+    depth: 26,
+    foot: 1.7,
     foreArm: 64,
-    hand: 1.2,
+    hand: 1.45,
     head: { depth: 58, height: 66, width: 50 },
-    hips: 27,
-    legWidth: [23, 17],
+    hips: 35,
+    isNatural: true,
+    legWidth: [34, 23],
     neck: 14,
     neckWidth: 23,
     shin: 104,
-    shoulders: 39,
+    shoulders: 38,
     thigh: 108,
     torso: 128,
     upperArm: 74,
-    waist: 31.2,
+    waist: 29,
   },
 } satisfies Record<string, Body>;
 
@@ -80,6 +83,16 @@ export const legWidth = (body: Body, side: number) => both(body.legWidth, body.o
 export const shoulderX = (body: Body, side: number) => body.shoulders + armWidth(body, side)[0] / 2 - 4;
 /** Thick thighs stand further apart. */
 export const hipX = (body: Body, side: number) => Math.max(body.hips * 0.5, legWidth(body, side)[0] * 0.5);
+
+/** From the hip to the floor when it stands. */
+export const hipHeight = (body: Body) => body.thigh + body.shin + body.foot * 7;
+/** From the floor to the top of the head. */
+export const tallOf = (body: Body) => hipHeight(body) + body.torso + body.neck + body.head.height;
+/** The top of a chair that fits, and how far above it the hips are. */
+export const seatHeight = (body: Body) => body.shin + body.foot * 7 - seatPad(body);
+export const seatPad = (body: Body) => Math.max(body.legWidth[0] * 0.5, body.torso * 0.1);
+/** The top of a desk that fits to that chair. */
+export const deskHeight = (body: Body) => seatHeight(body) + body.torso * 0.5;
 
 /** All of these are times: 1 changes nothing, 2 is twice as much. */
 export interface Change {
@@ -104,6 +117,7 @@ export function reshape(body: Body, { long = {}, wide = {} }: Change): Body {
     hand: body.hand * hands * armsWide ** 0.3,
     head: { depth: body.head.depth * head, height: body.head.height * head, width: body.head.width * head },
     hips: body.hips * trunk,
+    isNatural: body.isNatural,
     legWidth: both(body.legWidth, all * (wide.legs ?? 1)),
     // A little more than nothing, or 1.5 times nothing is still nothing.
     neck: Math.max(0, body.neck * neck + (neck - 1) * 12),

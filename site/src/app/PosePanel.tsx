@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react"
 import type { Arm, Leg, Pose, Spot } from "toonpose"
-import { BODIES, HANDS, OUTFITS, POSES, RANGES, SPOTS, TOUCH, drawFigure, poseAt, solve } from "toonpose"
+import { BODIES, HANDS, OUTFITS, POSES, RANGES, SPOTS, drawFigure, poseAt, solve, touchOf } from "toonpose"
 import { PlusIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
@@ -12,12 +12,15 @@ import { activeKey, changePose, edit, get, jumpTo, set, useApp } from "./store"
 
 const PARTS: Record<Part, string> = {
   head: t("頭", "Head"), torso: t("身體", "Torso"), left: t("左手", "Left arm"), right: t("右手", "Right arm"),
-  leftLeg: t("左腿", "Left leg"), rightLeg: t("右腿", "Right leg"), whole: t("整個人", "Whole"),
+  leftLeg: t("左腿", "Left leg"), rightLeg: t("右腿", "Right leg"), whole: t("整個人", "Whole"), wings: t("翅膀", "Wings"),
 }
 const ARM = { lift: t("抬高", "Lift"), toward: t("往前／往旁", "Front / side"), bend: t("手肘", "Elbow"), twist: t("上臂轉", "Upper twist"), roll: t("前臂轉", "Forearm roll"), wrist: t("手腕", "Wrist") }
 const LEG = { lift: t("抬高", "Lift"), toward: t("往前／往後", "Front / back"), bend: t("膝蓋", "Knee"), foot: t("腳尖", "Toes"), twist: t("轉", "Twist") }
 const HEAD = { turn: t("轉", "Turn"), nod: t("低頭", "Nod"), tilt: t("歪", "Tilt") }
 const TORSO = { lean: t("往前彎", "Lean"), side: t("側彎", "Side"), turn: t("轉", "Turn") }
+const WHOLE = { tip: t("前後翻", "Head over heels"), side: t("往旁翻", "Over sideways"), spin: t("原地轉", "Spin") }
+const GO = { front: t("往前移", "Go forward"), left: t("往左移", "Go left") }
+const WINGS = { open: t("張開", "Open"), flap: t("前後拍", "Flap"), raise: t("抬高", "Raise") }
 const REST = { arm: { bend: 8, lift: 6, roll: 15, toward: 20, twist: 0, wrist: 5 }, leg: { bend: 0, foot: 0, lift: 3, toward: 0, twist: 0 } }
 
 const pictureOf = (pose: Pose) => drawFigure(solve(BODIES.toon, pose), { body: BODIES.toon, camera: { above: 6, around: 25 }, outfit: OUTFITS.tee })
@@ -86,22 +89,28 @@ function Details({ pose, index, isLoop }: { pose: Pose; index: number; isLoop: b
   const put = (change: Partial<Pose>, tag: string) => changePose(index, { ...pose, ...change }, tag)
   const without = () => {
     const { [part as keyof Pose]: _, ...rest } = pose
-    changePose(index, part === "whole" ? (({ facing: _f, lift: _l, ...others }) => others)(pose) : rest, `reset-${part}`)
+    changePose(index, part === "whole" ? (({ facing: _f, lift: _l, fly: _y, seat: _s, whole: _w, go: _g, ...others }) => others)(pose) : rest, `reset-${part}`)
   }
   const other = { left: "right", leftLeg: "rightLeg", right: "left", rightLeg: "leftLeg" }[part as string] as "left" | "right" | "leftLeg" | "rightLeg" | undefined
   const isTouching = (part === "left" || part === "right") && !!pose[part]?.touch
   return (
     <FieldSet>
       <FieldLegend variant="label">{t("微調角度", "Fine-tune")}</FieldLegend>
-      {isLoop && <FieldDescription>{t("這一段在走或跑。這裡改的部位會蓋過它原本的動作。", "This part walks or runs. What you change here is used instead of that part of it.")}</FieldDescription>}
+      {isLoop && <FieldDescription>{t("這一段在循環。這裡改的部位會蓋過它原本的動作。", "This part is a loop. What you change here is used instead of that part of it.")}</FieldDescription>}
       <Choice label={t("部位", "Part")} value={part} names={PARTS} onChange={(p) => set({ part: p })} />
       <FieldGroup className="gap-2">
         {part === "whole" && (
           <>
             <NumberRow label={t("面向", "Facing")} range={[-180, 180]} value={pose.facing ?? 0} onChange={(facing) => put({ facing }, "facing")} />
             <NumberRow label={t("離地", "Off the ground")} range={RANGES.pose.lift} step={0.05} value={pose.lift ?? 0} onChange={(lift) => put({ lift }, "lift")} />
+            <NumberRow label={t("騰空高度", "In the air")} range={[0, 1]} step={0.01} value={pose.fly ?? 0} onChange={(fly) => put({ fly: fly || undefined }, "fly")} />
+            {Object.entries(WHOLE).map(([k, name]) => <NumberRow key={k} label={name} range={[-360, 360]} value={pose.whole?.[k as keyof typeof WHOLE] ?? 0} onChange={(v) => put({ whole: { ...pose.whole, [k]: v } }, k)} />)}
+            {Object.entries(GO).map(([k, name]) => <NumberRow key={k} label={name} range={[-10, 10]} step={0.05} value={pose.go?.[k as keyof typeof GO] ?? 0} onChange={(v) => put({ go: { ...pose.go, [k]: v } }, k)} />)}
           </>
         )}
+        {part === "wings" && Object.entries(WINGS).map(([k, name]) => (
+          <NumberRow key={k} label={name} range={RANGES.wings[k as keyof typeof WINGS]} step={k === "open" ? 0.05 : 1} value={pose.wings?.[k as keyof typeof WINGS] ?? 0} onChange={(v) => put({ wings: { ...pose.wings, [k]: v } }, `wings${k}`)} />
+        ))}
         {part === "head" && Object.entries(HEAD).map(([k, name]) => (
           <NumberRow key={k} label={name} range={RANGES.head[k as keyof typeof HEAD]} value={pose.head?.[k as keyof typeof HEAD] ?? 0} onChange={(v) => put({ head: { ...pose.head, [k]: v } }, `head${k}`)} />
         ))}
@@ -129,10 +138,7 @@ function ArmRows({ arm, side, onChange }: { arm: Arm; side: "left" | "right"; on
   const touch = (at: Spot | "none") => {
     const { touch: _, ...rest } = arm
     if (at === "none") return onChange(rest, "touch")
-    const { fingers, palm } = TOUCH[at]
-    // They are written for the left hand.
-    const flip = side === "right" && at !== "leftArm" ? -1 : 1
-    onChange({ ...rest, touch: { at, fingers: [fingers[0] * flip, fingers[1], fingers[2]], palm: [palm[0] * flip, palm[1], palm[2]] } }, "touch")
+    onChange({ ...rest, touch: { at, ...touchOf(at, side) } }, "touch")
   }
   const names = { none: t("沒有", "Nothing"), ...Object.fromEntries(spots.map((s) => [s, SPOT[s]!])) }
   return (

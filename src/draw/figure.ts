@@ -1,33 +1,29 @@
 import type { Body } from "../core/body";
 import { armWidth, hipX, legWidth } from "../core/body";
 import type { Vec } from "../core/math";
-import { add, cross, dot, len, mix, mixVec, mul, sub, unit } from "../core/math";
+import { add, cross, dot, len, mix, mixVec, mul, rotate, sub, unit } from "../core/math";
 import type { Mood } from "../core/motion";
+import type { Placed } from "../core/props";
 import type { ArmBones, Bones, LegBones } from "../core/solve";
 import { HAND } from "../core/solve";
 import type { Head, Look } from "./head";
 import { LOOK, drawnHead, seenHead } from "./head";
+import { around, between, cone, drawHand, evenly, segment, shoeDots, tube } from "./limb";
+import { naturalLimbs, naturalTrunk } from "./natural";
 import type { Outfit } from "./outfit";
 import { INK, hemOf, paintTop, sleeveOf } from "./outfit";
+import type { Part } from "./part";
+import { beforeBox, overlaps, touches } from "./part";
+import { propParts } from "./props";
 import type { Ring } from "./shell";
 import { Shell } from "./shell";
 import type { Camera, Dot } from "./view";
 import { fill, hull, inked, isInside, line, smooth, stroke, viewOf } from "./view";
+import { wing } from "./wings";
 
 /** Cloth ends straight. */
 const BUTT = 'style="stroke-linecap:butt"';
 
-interface Part {
-  /** Only a torso, a head and the hips: is it before this point? */
-  hides?: (v: Vec) => number;
-  /** The same points as `dots`, in space. */
-  bones?: Vec[];
-  id: string;
-  /** Points on its bones, to find out who is in front. */
-  dots: Dot[];
-  outline: Dot[];
-  svg: (drawn: ReadonlySet<string>) => string;
-}
 export interface FigureOptions {
   body: Body;
   outfit: Outfit;
@@ -38,6 +34,8 @@ export interface FigureOptions {
   look?: Look;
   /** Another head than the one that comes with it. */
   head?: Head;
+  /** What is around it, from `propsAt`. Without it only the figure is drawn. */
+  props?: readonly Placed[];
   /** Thickness of the ink. */
   ink?: number;
 }
@@ -74,22 +72,24 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
   const seat = Math.max(W, ...[1, -1].map((side) => hipX(body, side) + legWidth(body, side)[0] / 2 - 2));
   // Not further to the back than the legs, there is no line around it.
   const back = Math.min(low, Math.max(...legs) + 4);
-  const chest = new Shell(torsoRings, T, bones.torso.at, bones.torso.turn, view);
-  const pelvis = new Shell([[-0.14, seat * 0.86, back * 0.9], [0, seat * 0.97, back], [0.14, W * 0.9, back]], T, bones.pelvis.at, bones.pelvis.turn, view);
+  const natural = body.isNatural ? naturalTrunk({ body, bones, ink, k, outfit, skin: look.skin, view }) : null;
+  const chest = natural?.chest ?? new Shell(torsoRings, T, bones.torso.at, bones.torso.turn, view);
+  const pelvis = natural?.pelvis ?? new Shell([[-0.14, seat * 0.86, back * 0.9], [0, seat * 0.97, back], [0.14, W * 0.9, back]], T, bones.pelvis.at, bones.pelvis.turn, view);
   const neck = [mixVec(chest.at(0, 0.96, -99), chest.at(180, 0.96, -99), 0.5), add(bones.head.at, mul(sub(bones.head.at, bones.torso.at), 0.1))].map(view.dot);
   const { neckWidth } = body;
   parts.push({
     dots: [0.1, 0.35, 0.6, 0.85].map((h) => view.dot(mixVec(bones.torso.at, bones.head.at, h))),
+    flesh: [{ points: around(chest, [0, 0.35, 0.7, 1]), r: 0 }],
     hides: (v) => chest.hides(v),
     id: "torso",
     outline: chest.outline,
-    svg: () =>
-      stroke(line(neck), neckWidth + ink, INK) + stroke(line(neck), inside(neckWidth), look.skin) +
-      inked(smooth(evenly(chest.outline, 4 * k), true), top.color, INK, ink) + paintTop(top, chest, k),
+    svg: (drawn) =>
+      (natural?.caps(drawn) ?? "") + stroke(line(neck), neckWidth + ink, INK) + stroke(line(neck), inside(neckWidth), look.skin) +
+      inked(smooth(evenly(chest.outline, 4 * k), true), top.color, INK, ink) + (natural?.joins(drawn) ?? "") + paintTop(top, chest, k),
   });
 
   const seen = seenHead({ blink, body, ink, look, mood }, bones.head, view);
-  parts.push({ dots: [seen.middle], hides: (v) => seen.skull.hides(v), id: "head", outline: seen.outline, svg: () => head(seen) });
+  parts.push({ dots: [seen.middle], flesh: [{ points: around(seen.skull, [0.02, 0.2, 0.5, 0.8, 0.98]), r: 0 }], hides: (v) => seen.skull.hides(v), id: "head", outline: seen.outline, svg: () => head(seen) });
 
   // ── arms ──
   const arm = (name: string, a: ArmBones, side: number) => {
@@ -115,6 +115,7 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
     parts.push({
       bones: between(s, e),
       dots: segment(ds, de),
+      flesh: [{ points: [s, e], r: w1 / 2 }],
       id: `${name}Upper`,
       outline: tube(ds, de, w1),
       svg: (drawn) => {
@@ -131,6 +132,7 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
     parts.push({
       bones: [...between(e, w), tip],
       dots: [...segment(de, dw), view.dot(tip)],
+      flesh: [{ points: [mixVec(e, w, 0.5), w, tip], r: w2 / 2 }],
       id: `${name}Fore`,
       outline: hull([...tube(de, dw, w2), ...hand.dots]),
       svg: (drawn) => {
@@ -142,8 +144,7 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
       },
     });
   };
-  arm("left", bones.left, 1);
-  arm("right", bones.right, -1);
+  if (!natural) { arm("left", bones.left, 1); arm("right", bones.right, -1); }
 
   // ── legs ──
   const leg = (name: string, l: LegBones, side: number) => {
@@ -160,6 +161,7 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
     parts.push({
       bones: between(h, n).slice(1),
       dots: segment(dh, dn).slice(1),
+      flesh: [{ points: [h, n], r: w1 / 2 }, { points: [mixVec(n, f, 0.25), f, add(f, mul(l.toes, 14 * body.foot))], r: w2 / 2 }],
       id: `${name}Leg`,
       outline: hull([...tube(dh, dn, w1), ...tube(dn, df, w2), ...shoe]),
       svg: () => {
@@ -180,100 +182,34 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
       },
     });
   };
-  leg("left", bones.leftLeg, 1);
-  leg("right", bones.rightLeg, -1);
+  if (natural) parts.push(...naturalLimbs({ body, bones, ink, k, outfit, skin: look.skin, view }, natural));
+  else { leg("left", bones.leftLeg, 1); leg("right", bones.rightLeg, -1); }
   parts.push({
     dots: [view.dot(bones.pelvis.at)],
+    flesh: [{ points: around(pelvis, [-0.1, 0.1]), r: 0 }],
     hides: (v) => pelvis.hides(v),
     id: "pelvis",
     outline: pelvis.outline,
-    svg: () => fill(smooth(pelvis.outline.filter((_, i) => i % 2 === 0), true), bottom.color, `stroke="${bottom.color}" stroke-width="1"`),
+    svg: (drawn) => natural ? (drawn.has("leftLeg") || drawn.has("rightLeg") ? "" : natural.hipsInk()) + natural.hips() : fill(smooth(pelvis.outline.filter((_, i) => i % 2 === 0), true), bottom.color, `stroke="${bottom.color}" stroke-width="1"`),
   });
 
+  if (bones.wings) parts.push(wing(bones, body, 1, ink, view.dot), wing(bones, body, -1, ink, view.dot));
+  const things = propParts(options.props ?? [], body, view, ink);
+  parts.push(...things.parts);
+
   const drawn = new Set<string>();
-  return inOrder(parts).map((part) => {
+  const from = {
+    // Seen from under the chin the shirt is before the head.
+    isBelow: dot(rotate(bones.torso.turn, [0, 1, 0]), view.near) < -0.35,
+    isBehind: dot(rotate(bones.torso.turn, [0, 0, -1]), view.near) > 0,
+    /** A thigh that is pulled up is before the shirt, one that hangs is under it. */
+    isUp: (leg: Part) => !!natural && dot(unit(sub(leg.bones!.at(-1)!, leg.bones![0]!)), rotate(bones.torso.turn, [0, -1, 0])) < 0.3,
+  };
+  return things.floor + inOrder(parts, from, view.dot).map((part) => {
     const svg = part.svg(drawn);
     drawn.add(part.id);
     return `<g data-part="${part.id}">${svg}</g>`;
   }).join("");
-}
-
-const STEPS = Array.from({ length: 13 }, (_, i) => i / 12);
-const between = (a: Vec, b: Vec): Vec[] => STEPS.map((p) => mixVec(a, b, p));
-const segment = (a: Dot, b: Dot): Dot[] => STEPS.map((p) => [mix(a[0], b[0], p), mix(a[1], b[1], p), mix(a[2], b[2], p)]);
-function tube(a: Dot, b: Dot, width: number, end = width): Dot[] {
-  return hull([a, b].flatMap((p, k) => Array.from({ length: 16 }, (_, i): Dot => {
-    const r = (k ? end : width) / 2;
-    return [p[0] + Math.cos((i / 8) * Math.PI) * r, p[1] + Math.sin((i / 8) * Math.PI) * r, p[2]];
-  })));
-}
-/** A limb that gets thinner. */
-const cone = (a: Dot, b: Dot, width: number, end: number, color: string) => fill(`${line(tube(a, b, width, end))}Z`, color);
-
-/** Palm and fingers are tubes in space, so a hand seen from its edge is thin. */
-function drawHand(a: ArmBones, body: Body, skin: string, ink: number, dotOf: (v: Vec) => Dot) {
-  const s = body.hand;
-  const wrist = a.points[2];
-  const put = (along: number, across: number, up = 0): Vec =>
-    add(wrist, add(mul(a.fingers, along * s), add(mul(a.thumb, across * s), mul(a.palm, up * s))));
-  type Tube = { points: Vec[]; width: number };
-  const tubes: Tube[] = [];
-  const lanes = [-5.2, -1.8, 1.8, 5.2];
-  for (const c of lanes) tubes.push({ points: [put(1, c * 0.7), put(11, c)], width: 5.4 });
-  const { shape } = a;
-  lanes.forEach((c, i) => {
-    const isIndex = i === 3;
-    if (shape === "open") tubes.push({ points: [put(11, c), put(23 - Math.abs(c - 1) * 0.5, c * 1.75)], width: 4.4 });
-    else if (shape === "relaxed") tubes.push({ points: [put(11, c), put(18, c * 0.95, 2), put(22 - Math.abs(c - 1) * 0.4, c * 0.85, 5)], width: 4.8 });
-    else if (shape === "point" && isIndex) tubes.push({ points: [put(10, c), put(24, c * 0.7)], width: 5 });
-    else tubes.push({ points: [put(11, c), put(14, c, 3), put(11, c, 7)], width: 5.2 });
-  });
-  const isFist = shape === "fist" || shape === "point";
-  tubes.push({ points: isFist ? [put(4, 6), put(10, 7, 5), put(12, 2, 8)] : [put(4, 5), put(9, 10, 2), put(14, shape === "open" ? 14 : 10.5, 3)], width: 5 });
-  const paths = tubes.map((t) => ({ d: line(t.points.map(dotOf)), width: t.width * s }));
-  // Lines between the fingers.
-  const gaps = shape === "open" ? "" : [-3.5, 0, 3.5].map((c) => stroke(line([put(12, c, isFist ? 4 : 1), put(isFist ? 14 : 19, c, isFist ? 4 : 2.5)].map(dotOf)), 1.6 * s, INK, 'opacity=".55"')).join("");
-  return {
-    dots: tubes.flatMap((t) => t.points.map(dotOf)),
-    fill: paths.map((p) => stroke(p.d, p.width, skin)).join("") + gaps,
-    outline: paths.map((p) => stroke(p.d, p.width + ink * 1.5, INK)).join(""),
-  };
-}
-
-/**
- * Points at even steps along the outline, and all its corners. Which points the
- * outline itself has changes from one picture to the next, and the line would
- * change with them.
- */
-function evenly(points: readonly Dot[], step: number): Dot[] {
-  const out: Dot[] = [];
-  points.forEach((a, i) => {
-    const b = points[(i + 1) % points.length]!;
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const last = out.at(-1);
-    if (!last || Math.hypot(a[0] - last[0], a[1] - last[1]) > step * 0.4 || long > step) out.push(a);
-    // Close to both ends of a long line, so that it stays straight up to its corners.
-    if (long > step * 2) for (const p of [step / long, 1 - step / long]) out.push([mix(a[0], b[0], p), mix(a[1], b[1], p), mix(a[2], b[2], p)]);
-  });
-  return out;
-}
-
-function shoeDots(leg: LegBones, body: Body, shin: number, isSole = false): Vec[] {
-  const s = body.foot;
-  // Under a thick leg the shoe is wider, or it would not be seen.
-  const wide = Math.max(1, shin / (14.7 * s));
-  const ankle = leg.points[2];
-  const aside = cross(leg.toes, leg.sole);
-  const out: Vec[] = [];
-  // Along the foot, half width, height above the ground.
-  const cuts = isSole ? [[-7, 6, 1.6], [17, 7, 1.6]] : [[-7, 6, 5], [2, 7, 9], [11, 8, 6.5], [17, 6.5, 3.6]];
-  for (const [x, w, y] of cuts as [number, number, number][])
-    for (let i = 0; i < 12; i += 1) {
-      const t = (i / 12) * Math.PI * 2;
-      const up = isSole ? Math.sin(t) * 1.4 : Math.max(-0.5, Math.sin(t) * y);
-      out.push(add(ankle, add(mul(leg.toes, (x * (1 + (wide - 1) * 0.6) + Math.cos(t) * 3) * s), add(mul(aside, Math.cos(t) * w * wide * s), mul(leg.sole, ((isSole ? 6 : 4) - up) * s)))));
-    }
-  return out;
 }
 
 /**
@@ -281,19 +217,34 @@ function shoeDots(leg: LegBones, body: Body, shin: number, isSole = false): Vec[
  * each answer has a weight: how much of it covers, and how clear it is. When
  * the answers go around in a circle, the lightest one is given up.
  */
-function inOrder(parts: readonly Part[]): Part[] {
+function inOrder(parts: readonly Part[], from: { isBelow: boolean; isBehind: boolean; isUp: (leg: Part) => boolean }, dotOf: (v: Vec) => Dot): Part[] {
   const mean = (p: Part) => p.dots.reduce((sum, d) => sum + d[2], 0) / p.dots.length;
   const after = new Map<string, Map<string, number>>(parts.map((p) => [p.id, new Map<string, number>()]));
   const isSolid = (p: Part) => p.id === "torso" || p.id === "head" || p.id === "pelvis";
   const isLeg = (p: Part) => p.id.endsWith("Leg");
+  const isWing = (p: Part) => p.id.startsWith("wing");
   const put = (under: Part, over: Part, weight = 100) => after.get(over.id)!.set(under.id, weight);
   for (let i = 0; i < parts.length; i += 1)
     for (let j = i + 1; j < parts.length; j += 1) {
       const [a, b] = [parts[i]!, parts[j]!];
+      if (a.box || b.box) {
+        if (!overlaps(a.outline, b.outline)) continue;
+        // Two boxes: ask both, and take the clearer answer.
+        const [x, y] = [a.box ? beforeBox(a, b, dotOf) : 0, b.box ? -beforeBox(b, a, dotOf) : 0];
+        const isOver = Math.abs(x) > Math.abs(y) ? x : y;
+        const weight = 1 + Math.abs(isOver);
+        (isOver || mean(b) - mean(a)) > 0 ? put(a, b, weight) : put(b, a, weight);
+        continue;
+      }
+      if (isWing(a) !== isWing(b) && (isSolid(a) || a.id.endsWith("Upper") || isSolid(b))) {
+        const [own, other] = isWing(a) ? [a, b] : [b, a];
+        from.isBehind ? put(other, own, 60) : put(own, other, 60);
+        continue;
+      }
       // Trousers go under the shirt, and the hips close the gap between the legs.
       if (a.id === "torso" && b.id === "pelvis") { put(b, a); continue; }
-      if (isLeg(a) && b.id === "pelvis") { put(a, b); continue; }
-      if (a.id === "torso" && b.id === "head") { put(a, b); continue; }
+      if (isLeg(a) && b.id === "pelvis") { from.isUp(a) ? put(b, a) : put(a, b); continue; }
+      if (a.id === "torso" && b.id === "head") { from.isBelow ? put(b, a) : put(a, b); continue; }
       if (isSolid(a) && isSolid(b)) { a.id === "head" ? put(b, a) : put(a, b); continue; }
       if (isSolid(a) || isSolid(b)) {
         const [solid, limb] = isSolid(a) ? [a, b] : [b, a];
@@ -309,7 +260,7 @@ function inOrder(parts: readonly Part[]): Part[] {
         // The far end says more: near the elbow the upper arm covers it anyway.
         const votes = over.reduce((sum, { share, v }) => sum + solid.hides!(v) * share, 0);
         // A leg that hangs is under the shirt also when it is a little in front.
-        const isBehind = votes >= 0 || (isLeg(limb) && mean(limb) - mean(solid) < 12);
+        const isBehind = votes >= 0 || (isLeg(limb) && !from.isUp(limb) && mean(limb) - mean(solid) < 12);
         const weight = isLeg(limb) ? 20 : 2 * Math.abs(votes);
         isBehind ? put(limb, solid, weight) : put(solid, limb, weight);
         continue;
@@ -346,13 +297,6 @@ function inOrder(parts: readonly Part[]): Part[] {
     left.delete(next);
   }
   return out;
-}
-const touches = (a: readonly Dot[], b: readonly Dot[]) => a.some((p) => isInside(p, b)) || b.some((p) => isInside(p, a));
-const overlaps = (a: readonly Dot[], b: readonly Dot[]) => touches(a, b) || crosses(a, b);
-function crosses(a: readonly Dot[], b: readonly Dot[]): boolean {
-  const box = (s: readonly Dot[]) => [Math.min(...s.map((p) => p[0])), Math.max(...s.map((p) => p[0])), Math.min(...s.map((p) => p[1])), Math.max(...s.map((p) => p[1]))] as const;
-  const [p, q] = [box(a), box(b)];
-  return p[0] < q[1] && q[0] < p[1] && p[2] < q[3] && q[2] < p[3];
 }
 function toEdge(p: Dot, shape: readonly Dot[]): number {
   let least = Infinity;

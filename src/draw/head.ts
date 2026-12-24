@@ -119,7 +119,8 @@ export const drawnHead: Head = ({ base, blink, body, hair, ink, look, mood, skul
   for (const s of [-1, 1]) {
     area(skull.patch(oval(s * 36, 0.3, 9, 0.032), 1), "#e7a58c", 'opacity=".45"');
     const e = s * 21;
-    if (mood === "smile") mark(skull.curve([[e - 9, 0.425], [e - 5, 0.452], [e, 0.462], [e + 5, 0.452], [e + 9, 0.425]]), 6);
+    if (mood === "sleep") mark(skull.curve([[e - 9, 0.44], [e - 5, 0.418], [e, 0.41], [e + 5, 0.418], [e + 9, 0.44]]), 5.5);
+    else if (mood === "smile") mark(skull.curve([[e - 9, 0.425], [e - 5, 0.452], [e, 0.462], [e + 5, 0.452], [e + 9, 0.425]]), 6);
     else if (isOpen) {
       const big = mood === "surprised" ? 1.15 : 1;
       if (mood === "surprised") area(skull.patch(oval(e, 0.44, 9.5, 0.062), 1), "#ffffff");
@@ -128,12 +129,16 @@ export const drawnHead: Head = ({ base, blink, body, hair, ink, look, mood, skul
       if (mood !== "surprised") mark(skull.curve([[e - 9 * s, 0.455], [e - 3 * s, 0.482], [e + 4 * s, 0.484], [e + 10 * s, 0.462]]), 5.5);
     } else mark(skull.curve([[e - 8, 0.435], [e, 0.42], [e + 8, 0.435]]), 5.5);
     const up = mood === "surprised" ? 0.05 : mood === "doubt" && s > 0 ? 0.045 : 0;
-    const knit = mood === "doubt" && s < 0 ? -0.018 : 0;
-    mark(skull.curve([[e - 10 * s, 0.548 + up + knit], [e, 0.566 + up], [e + 11 * s, 0.548 + up]]), 7);
+    // The end near the nose, and the one near the ear.
+    const [inner, outer] = [mood === "doubt" && s < 0 ? -0.018 : mood === "sad" ? 0.03 : mood === "angry" ? -0.045 : 0, mood === "sad" ? -0.03 : mood === "angry" ? 0.025 : 0];
+    mark(skull.curve([[e - 10 * s, 0.548 + up + inner], [e, 0.566 + up + (mood === "angry" ? -0.01 : 0)], [e + 11 * s, 0.548 + up + outer]]), 7);
   }
   switch (mood) {
     case "doubt": mark(skull.curve([[-12, 0.158], [-4, 0.17], [5, 0.162], [13, 0.17]]), 4.8); break;
     case "surprised": area(skull.patch(oval(0, 0.155, 9, 0.042), 1), INK); break;
+    case "sad": mark(skull.curve([[-12, 0.142], [-6, 0.162], [0, 0.168], [6, 0.162], [12, 0.142]]), 4.8); break;
+    case "angry": mark(skull.curve([[-13, 0.142], [-7, 0.164], [0, 0.156], [7, 0.166], [13, 0.146]]), 5.4); break;
+    case "sleep": area(skull.patch(oval(0, 0.158, 5, 0.02), 1), INK); break;
     case "smile":
       area(skull.patch([[-22, 0.2], [0, 0.19], [22, 0.2], [17, 0.13], [8, 0.092], [-8, 0.092], [-17, 0.13]]), INK);
       area(skull.patch([[-19, 0.196], [0, 0.187], [19, 0.196], [16, 0.168], [0, 0.16], [-16, 0.168]]), "#ffffff");

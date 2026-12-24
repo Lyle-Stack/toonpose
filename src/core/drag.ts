@@ -1,6 +1,7 @@
 import type { Camera } from "../draw/view";
 import { viewOf } from "../draw/view";
 import type { Body } from "./body";
+import { tallOf } from "./body";
 import type { Vec } from "./math";
 import { RAD, add, back, clamp, mul, rotate, sub } from "./math";
 import type { Arm, Leg, Pose } from "./pose";
@@ -105,8 +106,11 @@ export function drag(body: Body, pose: Pose, handle: Handle, to: readonly [numbe
   const leg = body.thigh + body.shin;
   // Up and down on the picture is up and down for the hips, also when seen from above.
   const height = -to[1] / Math.max(0.3, Math.cos(camera.above * RAD));
+  // In the air there are no feet to keep in place: all of it goes up and down.
+  if (handle === "hips" && now.fly !== undefined) return rounded({ ...now, fly: clamp(now.fly + (height - before.pelvis.at[1]) / tallOf(body), -0.5, 3) });
   if (handle === "hips") {
-    now = { ...now, lift: 0 };
+    const { seat: _, ...free } = now;
+    now = { ...free, lift: 0 };
     // From straight legs there is no way down that starts to go down: bend them a little first.
     const bent = ({ bend = 0, lift = 3, toward = 0 }: Leg = {}): Leg => {
       if (bend > 8) return {};
@@ -214,7 +218,13 @@ function leastSquares(slopes: readonly (readonly number[])[], r: readonly number
   return out;
 }
 
+/** Small numbers that need a second digit. */
+const FINE = ["fly", "seat", "rest", "reach", "open", "front", "left"];
 /** One digit is enough, and the JSON stays easy to read. */
 export function rounded(pose: Pose): Pose {
-  return JSON.parse(JSON.stringify(pose, (key, v: unknown) => (typeof v === "number" ? Math.round(v * (key === "lift" && v <= 1.5 ? 100 : 10)) / (key === "lift" && v <= 1.5 ? 100 : 10) : v))) as Pose;
+  return JSON.parse(JSON.stringify(pose, (key, v: unknown) => {
+    if (typeof v !== "number") return v;
+    const k = FINE.includes(key) || (key === "lift" && v <= 1.5) ? 100 : 10;
+    return Math.round(v * k) / k;
+  })) as Pose;
 }

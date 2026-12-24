@@ -13,6 +13,39 @@ export interface Pose {
   rightLeg?: Leg;
   /** Off the ground: 1 is as high as its legs are long. */
   lift?: number;
+  /** All of it turned, as one piece. Plain numbers: from 0 to 360 it goes once around. */
+  whole?: Whole;
+  /**
+   * In the air: the middle of the body this much higher than when it stands, in
+   * heights of the figure: 0.2 is a good jump. Unlike `lift` it does not matter what the legs do, so a flip goes
+   * up and down on one line. Never through the ground.
+   */
+  fly?: number;
+  /** Sits: 1 is as high as a chair for this body. The feet do not carry it then. */
+  seat?: number;
+  /** Hangs from its hands: they hold on to something this high, in heights of the figure. 1.25 is well over the head. */
+  hang?: number;
+  /** Jumped or slid this far by then, in leg lengths, on top of what its steps do. */
+  go?: { left?: number; front?: number };
+  wings?: Wings;
+}
+export interface Whole {
+  /** Head over heels, forward. */
+  tip?: number;
+  /** Over to its left, like a cartwheel. */
+  side?: number;
+  /** Around its own length, to its left. */
+  spin?: number;
+  /** 1 lies down: it leans until both its ends are on the ground, however large the head is. */
+  rest?: number;
+}
+export interface Wings {
+  /** 0 is folded on the back, 1 is spread. */
+  open?: number;
+  /** To the front, or down when it lies in the air. Below 0 to the back. */
+  flap?: number;
+  /** Toward the head. */
+  raise?: number;
 }
 
 export interface Arm {
@@ -31,18 +64,24 @@ export interface Arm {
   hand?: Hand;
   /** Put the fingertips here instead. The angles are then worked out for the body. */
   touch?: Touch;
+  /** 1 makes the arm long enough to get past the head. Nothing happens if it already is. */
+  reach?: number;
 }
-export type Hand = "relaxed" | "open" | "fist" | "point";
+export type Hand = "relaxed" | "open" | "fist" | "point" | "thumb" | "peace";
 export interface Touch {
   at: Spot;
-  /** Out of the body's left, up and front, from that spot. */
+  /** Out of the body's left, up and front, from that spot. On a desk or the floor: up is really up. */
   offset?: Vec;
   /** Where the fingers point, the same way. */
   fingers: Vec;
   /** Where the palm looks. */
   palm: Vec;
 }
-export type Spot = "nose" | "chin" | "chest" | "belly" | "leftArm" | "rightArm";
+export type Spot =
+  | "nose" | "mouth" | "chin" | "eyes" | "crown" | "leftEar" | "rightEar"
+  | "chest" | "belly" | "leftArm" | "rightArm" | "leftHip" | "rightHip" | "leftKnee" | "rightKnee"
+  /** In front of the hand's own shoulder: on a desk, or on the floor under it. */
+  | "desk" | "floor";
 
 export interface Leg {
   lift?: number;
@@ -52,6 +91,8 @@ export interface Leg {
   bend?: number;
   /** The foot stays level by itself. Positive is toes up, negative is heel up. */
   foot?: number;
+  /** 1 makes it long enough to lie over the other knee, 0 leaves it as long as it is. */
+  reach?: number;
 }
 
 type Range = readonly [number, number];
@@ -67,12 +108,9 @@ export const LIMITS = {
     wristSide: [-30, 20],
   },
   head: { nod: [-45, 45], tilt: [-40, 40], turn: [-75, 75] },
-  leg: { ankle: [-40, 50], bend: [0, 150], twist: [-40, 40] },
+  leg: { ankle: [-40, 50], bend: [0, 150], twist: [-130, 40] },
   torso: { lean: [-25, 80], side: [-35, 35], turn: [-45, 45] },
 } as const satisfies Record<string, Record<string, Range>>;
 
-/** How far a leg goes depends on the way: far to the front, hardly to the back. */
-export function legLift(toward: number): number {
-  const front = Math.sin((toward * Math.PI) / 180);
-  return front >= 0 ? 60 + 60 * front : 60 + 25 * front;
-}
+/** How far a leg goes depends on the way: far to the front, less to the side, least to the back. */
+export const legLift = (toward: number): number => 90 + 30 * Math.sin((toward * Math.PI) / 180);

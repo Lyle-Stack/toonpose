@@ -1,13 +1,16 @@
 import type { Body, Change } from "./core/body";
 import { BODIES, reshape } from "./core/body";
 import type { Vec } from "./core/math";
-import type { Key, LoopName, Motion } from "./core/motion";
+import type { Key, Motion } from "./core/motion";
 import { EASE } from "./core/motion";
 import type { Arm, Hand, Leg, Pose, Spot, Touch } from "./core/pose";
+import type { Prop, Stop } from "./core/props";
+import { ANCHORS, HOLDERS, PROPS } from "./core/props";
 import { LIMITS } from "./core/pose";
 import { OUTFITS } from "./draw/outfit";
 import type { Camera } from "./draw/view";
-import { TOUCH } from "./presets";
+import { LOOPS } from "./motions/loops";
+import { touchOf } from "./poses";
 
 export type BodyName = keyof typeof BODIES;
 export type OutfitName = keyof typeof OUTFITS;
@@ -17,29 +20,40 @@ export interface Scene {
   body: { from: BodyName } & Change;
   outfit: OutfitName;
   camera: Camera;
+  /** `false` leaves out all things around the figure. */
+  props?: boolean;
 }
 export const sceneBody = ({ body: { from, ...change } }: Scene): Body => reshape(BODIES[from], change);
 
-export const MOODS = ["calm", "smile", "surprised", "doubt"] as const;
-export const HANDS = ["relaxed", "open", "fist", "point"] as const satisfies readonly Hand[];
-export const SPOTS = ["nose", "chin", "chest", "belly", "leftArm", "rightArm"] as const satisfies readonly Spot[];
-export const LOOPS = ["walk", "run"] as const satisfies readonly LoopName[];
+export const MOODS = ["calm", "smile", "surprised", "doubt", "sad", "angry", "sleep"] as const;
+export const HANDS = ["relaxed", "open", "fist", "point", "thumb", "peace"] as const satisfies readonly Hand[];
+export const SPOTS = [
+  "nose", "mouth", "chin", "eyes", "crown", "leftEar", "rightEar", "chest", "belly", "leftArm", "rightArm", "leftHip", "rightHip", "leftKnee", "rightKnee", "desk", "floor",
+] as const satisfies readonly Spot[];
 export const LONG = ["head", "neck", "torso", "arms", "hands", "legs", "feet"] as const;
 export const WIDE = ["all", "neck", "torso", "belly", "arms", "legs", "leftArm", "rightArm", "leftLeg", "rightLeg"] as const;
 
 type Range = readonly [number, number];
 /** What each number may be. The guide for an AI and the check of what it writes both come from here. */
 export const RANGES = {
-  arm: { bend: LIMITS.arm.bend, lift: LIMITS.arm.lift, roll: LIMITS.arm.roll, toward: LIMITS.arm.toward, twist: LIMITS.arm.twist, wrist: LIMITS.arm.wrist },
+  arm: { bend: LIMITS.arm.bend, lift: LIMITS.arm.lift, reach: [0, 1], roll: LIMITS.arm.roll, toward: LIMITS.arm.toward, twist: LIMITS.arm.twist, wrist: LIMITS.arm.wrist },
   camera: { above: [-10, 35], around: [-360, 360] },
   head: LIMITS.head,
-  leg: { bend: LIMITS.leg.bend, foot: [-90, 90], lift: [0, 120], toward: [-90, 120], twist: LIMITS.leg.twist },
-  pose: { facing: [-360, 360], lift: [0, 1.5] },
+  leg: { bend: LIMITS.leg.bend, foot: [-90, 90], lift: [0, 120], reach: [0, 1], toward: [-90, 120], twist: LIMITS.leg.twist },
+  go: { front: [-40, 40], left: [-40, 40] },
+  pose: { facing: [-1080, 1080], fly: [-0.5, 3], hang: [0.1, 5], lift: [0, 1.5], seat: [0.1, 3] },
+  prop: { by: [0, 120], front: [-10, 10], left: [-10, 10], size: [0.2, 5], turn: [-360, 360], up: [-1, 10] },
   size: [0.2, 4],
+  climb: [-5, 5],
+  speed: [-10, 10],
+  stop: { arc: [-3, 5], at: [0, 120], front: [-10, 10], left: [-10, 10], up: [-1, 10] },
   time: [0, 120],
   torso: LIMITS.torso,
+  whole: { rest: [0, 1], side: [-1080, 1080], spin: [-1080, 1080], tip: [-1080, 1080] },
+  wings: { flap: [-90, 90], open: [0, 1], raise: [-60, 80] },
 } as const satisfies Record<string, Range | Record<string, Range>>;
 const MOST_KEYS = 200;
+const MOST_PROPS = 20;
 
 /** What was not used as it was written, and why. */
 export interface Problem {
@@ -78,6 +92,10 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
     if (names.includes(v as T)) return v as T;
     return tell(at, "choice", names.join(", ")), undefined;
   };
+  const yes = (v: unknown, at: string): boolean | undefined => {
+    if (v !== undefined && typeof v !== "boolean") tell(at, "choice", "true, false");
+    return typeof v === "boolean" ? v : undefined;
+  };
   const numbers = <K extends string>(from: Record<string, unknown>, at: string, ranges: Partial<Record<K, Range>>) =>
     clean(Object.fromEntries((Object.entries(ranges) as [K, Range][]).map(([key, range]) => [key, number(from[key], join(at, key), range)])) as Partial<Record<K, number>>);
   const vec = (v: unknown, at: string, most: number): Vec | undefined => {
@@ -91,10 +109,9 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
     const o = object(v, at, ["at", "offset", "fingers", "palm"]);
     const spot = choice(o.at, `${at}.at`, SPOTS);
     if (!spot) return o.at === undefined ? (tell(`${at}.at`, "choice", SPOTS.join(", ")), undefined) : undefined;
-    // They are written for the left hand. The right one is its mirror image.
-    const own = (way: Vec): Vec => (side === "right" && spot !== "leftArm" ? [-way[0], way[1], way[2]] : way);
+    const own = touchOf(spot, side);
     const offset = vec(o.offset, `${at}.offset`, 300);
-    return { at: spot, fingers: vec(o.fingers, `${at}.fingers`, 10) ?? own(TOUCH[spot].fingers), ...(offset ? { offset } : {}), palm: vec(o.palm, `${at}.palm`, 10) ?? own(TOUCH[spot].palm) };
+    return { at: spot, fingers: vec(o.fingers, `${at}.fingers`, 10) ?? own.fingers, ...(offset ? { offset } : {}), palm: vec(o.palm, `${at}.palm`, 10) ?? own.palm };
   };
   const arm = (v: unknown, at: string, side: "left" | "right"): Arm | undefined => {
     if (v === undefined) return undefined;
@@ -102,27 +119,54 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
     return clean({ ...numbers(o, at, RANGES.arm), hand: choice(o.hand, `${at}.hand`, HANDS), touch: touch(o.touch, `${at}.touch`, side) });
   };
   const leg = (v: unknown, at: string): Leg | undefined => (v === undefined ? undefined : numbers(object(v, at, Object.keys(RANGES.leg)), at, RANGES.leg));
+  /** A part of a pose that is only numbers. */
+  const part = <K extends "go" | "head" | "torso" | "whole" | "wings">(o: Record<string, unknown>, at: string, key: K) => {
+    const ranges: Record<string, Range> = RANGES[key];
+    return o[key] === undefined ? undefined : numbers(object(o[key], join(at, key), Object.keys(ranges)), join(at, key), ranges);
+  };
   const pose = (v: unknown, at: string): Pose => {
     const o = object(v, at, POSE_KEYS);
     return clean({
       ...numbers(o, at, RANGES.pose),
-      head: o.head === undefined ? undefined : numbers(object(o.head, join(at, "head"), Object.keys(RANGES.head)), join(at, "head"), RANGES.head),
+      go: part(o, at, "go"),
+      head: part(o, at, "head"),
       left: arm(o.left, join(at, "left"), "left"),
       leftLeg: leg(o.leftLeg, join(at, "leftLeg")),
       right: arm(o.right, join(at, "right"), "right"),
       rightLeg: leg(o.rightLeg, join(at, "rightLeg")),
-      torso: o.torso === undefined ? undefined : numbers(object(o.torso, join(at, "torso"), Object.keys(RANGES.torso)), join(at, "torso"), RANGES.torso),
+      torso: part(o, at, "torso"),
+      whole: part(o, at, "whole"),
+      wings: part(o, at, "wings"),
     });
   };
+  const list = <T>(v: unknown, at: string, read: (v: unknown, at: string) => T | undefined): T[] | undefined => {
+    if (v === undefined) return undefined;
+    if (!Array.isArray(v) || v.length > (at.endsWith("path") ? MOST_KEYS : MOST_PROPS)) return tell(at, "keys", `0..${at.endsWith("path") ? MOST_KEYS : MOST_PROPS}`), undefined;
+    return v.map((x: unknown, i) => read(x, `${at}[${i}]`)).filter((x) => x !== undefined);
+  };
+  const prop = (v: unknown, at: string): Prop | undefined => {
+    const o = object(v, at, ["is", "on", ...Object.keys(RANGES.prop), "path"]);
+    const is = choice(o.is, `${at}.is`, PROPS);
+    if (!is) return o.is === undefined ? (tell(`${at}.is`, "choice", PROPS.join(", ")), undefined) : undefined;
+    let last = 0;
+    const path = list(o.path, `${at}.path`, (raw, here): Stop => {
+      const stop = object(raw, here, ["on", ...Object.keys(RANGES.stop)]);
+      const { at: time = last, ...rest } = numbers(stop, here, RANGES.stop) as Partial<Record<keyof typeof RANGES.stop, number>>;
+      if (time < last) tell(`${here}.at`, "order", `>= ${last}`);
+      last = Math.max(last, time);
+      return clean({ at: last, on: choice(stop.on, `${here}.on`, HOLDERS), ...rest });
+    });
+    return clean({ is, on: choice(o.on, `${at}.on`, ANCHORS), ...numbers(o, at, RANGES.prop), path: path?.length ? path : undefined });
+  };
   const motion = (v: unknown, at: string, isInner = false): Motion | null => {
-    const o = object(v, at, ["seconds", "keys", "loop"]);
+    const o = object(v, at, ["seconds", "keys", "loop", "speed", "climb", "props"]);
     if (!Array.isArray(o.keys) || o.keys.length < (isInner ? 2 : 1) || o.keys.length > MOST_KEYS) return tell(join(at, "keys"), "keys", `${isInner ? 2 : 1}..${MOST_KEYS}`), null;
     const isLoop = o.loop === true && o.keys.length > 1;
-    if (o.loop !== undefined && typeof o.loop !== "boolean") tell(join(at, "loop"), "choice", "true, false");
+    if (o.loop !== undefined) yes(o.loop, join(at, "loop"));
     let last = 0;
     const keys = o.keys.map((raw: unknown, i): Key => {
       const here = `${join(at, "keys")}[${i}]`;
-      const k = object(raw, here, ["at", "over", "pose", "loop", "mood", "ease"]);
+      const k = object(raw, here, ["at", "over", "pose", "loop", "mood", "ease", "pass"]);
       const time = number(k.at, `${here}.at`, RANGES.time) ?? (k.at === undefined && i > 0 ? (tell(`${here}.at`, "number", "0..120"), last + 0.5) : last);
       if (time < last || (i > 0 && time === last)) tell(`${here}.at`, "order", `> ${last}`);
       last = i === 0 ? time : Math.max(time, last + 0.01);
@@ -134,6 +178,7 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
         loop,
         mood: choice(k.mood, `${here}.mood`, MOODS),
         over: number(k.over, `${here}.over`, RANGES.time),
+        pass: yes(k.pass, `${here}.pass`) || undefined,
         pose: k.pose === undefined ? undefined : pose(k.pose, `${here}.pose`),
       });
     });
@@ -141,7 +186,7 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
     // In a loop the last key goes on to the first one, and that takes time too.
     const least = isLoop || isInner ? last + 0.05 : Math.max(0.1, last);
     if (seconds < least) tell(join(at, "seconds"), "order", `>= ${least}`);
-    return clean({ keys, loop: isLoop || undefined, seconds: Math.max(seconds, least) });
+    return clean({ climb: number(o.climb, join(at, "climb"), RANGES.climb), keys, loop: isLoop || undefined, props: list(o.props, join(at, "props"), prop), seconds: Math.max(seconds, least), speed: number(o.speed, join(at, "speed"), RANGES.speed) });
   };
 
   let raw: unknown;
@@ -164,16 +209,17 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
     (body as Record<string, unknown>)[key] === undefined ? undefined : numbers(object((body as Record<string, unknown>)[key], `body.${key}`, names), `body.${key}`, sizes(names));
   return {
     problems,
-    scene: {
+    scene: clean({
       body: clean({ from: choice(body.from, "body.from", Object.keys(BODIES) as BodyName[]) ?? "toon", long: change("long", LONG), wide: change("wide", WIDE) }),
       camera: { above: 6, around: 20, ...numbers(object(o.camera, "camera", ["around", "above"]), "camera", RANGES.camera) },
       motion: read,
       outfit: choice(o.outfit, "outfit", Object.keys(OUTFITS) as OutfitName[]) ?? "sport",
-    },
+      props: yes(o.props, "props"),
+    }),
   };
 }
-const POSE_KEYS = ["facing", "lift", "head", "torso", "left", "right", "leftLeg", "rightLeg"];
-const SCENE_KEYS = ["motion", "pose", "body", "outfit", "camera"];
+const POSE_KEYS = ["facing", "lift", "fly", "seat", "hang", "whole", "go", "wings", "head", "torso", "left", "right", "leftLeg", "rightLeg"];
+const SCENE_KEYS = ["motion", "pose", "body", "outfit", "camera", "props"];
 const join = (at: string, key: string) => (at ? `${at}.${key}` : key);
 /** Without what is not there. */
 function clean<T extends object>(o: T): T {

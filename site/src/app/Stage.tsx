@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { Handle } from "toonpose"
-import { HANDLES, OUTFITS, drag, drawFigure, handleAt, sample, sceneBody, travel, viewOf } from "toonpose"
+import type { Frame, Handle } from "toonpose"
+import { HANDLES, OUTFITS, drag, drawFigure, follow, frameOf, handleAt, propsAt, sample, sceneBody, travel, viewOf } from "toonpose"
 import { HANDLE, t } from "./i18n"
 import type { Part } from "./store"
 import { activeKey, changePose, get, look, set, useApp } from "./store"
@@ -42,15 +42,21 @@ export function Stage({ canEdit }: { canEdit: boolean }) {
 
   const body = useMemo(() => sceneBody({ ...scene }), [scene.body]) // eslint-disable-line
   const { bones, mood, blink } = sample(motion, body, time)
-  const figure = drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, mood, outfit: OUTFITS[outfit] })
+  const props = scene.props === false ? [] : propsAt(motion, body, time)
+  const figure = drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, mood, outfit: OUTFITS[outfit], props })
   const tall = body.head.height + body.neck + body.torso + body.thigh + body.shin + body.foot * 7
-  const k = Math.min(1.35, 430 / tall)
-  const isGoing = motion.loop || motion.keys.some((key) => key.loop)
-  const [x, , z] = isGoing ? travel(motion, body, time) : [0, 0, 0]
+  const view = viewOf(camera)
+
+  // While something is held the picture does not move under the hand.
+  const frozen = useRef<{ fit: Fit; cam: readonly [number, number, number]; gone: readonly [number, number, number] } | null>(null)
+  const now = held && frozen.current ? frozen.current : { cam: follow(motion, body, time), fit: fitOf(frameOf(motion, body, camera, scene.props !== false), tall), gone: travel(motion, body, time) }
+  frozen.current = now
+  const { fit: { k, x, y }, cam, gone } = now
+  const [fx, fy] = view.dot([gone[0] - cam[0], 0, gone[2] - cam[2]])
+  const isGoing = !!motion.loop || Math.hypot(...travel(motion, body, motion.seconds)) > tall * 0.05 || motion.keys.some((key) => key.loop)
 
   const key = activeKey(get())
   const canHold = canEdit && !isPlaying && key >= 0 && !motion.keys[key]!.loop
-  const view = viewOf(camera)
 
   const pull = (handle: Handle, to: readonly [number, number]) => {
     const pose = get().scene.motion.keys[key]?.pose ?? {}
@@ -79,8 +85,9 @@ export function Stage({ canEdit }: { canEdit: boolean }) {
       onPointerUp={() => (orbit.current = null)}
       onPointerCancel={() => (orbit.current = null)}
     >
-      <g ref={inner} transform={`scale(${k})`}>
-        {isGoing && <Ground gone={[x, z]} reach={310 / k} camera={camera} />}
+      <g transform={`translate(${x} ${y}) scale(${k})`}>
+        {isGoing && <Ground gone={[cam[0], cam[2]]} reach={(310 + Math.abs(x)) / k} camera={camera} />}
+        <g ref={inner} transform={`translate(${fx} ${fy})`}>
         <ellipse cy="2" rx={body.shoulders * 1.9} ry={body.shoulders * 1.9 * Math.max(0.12, Math.sin((camera.above * Math.PI) / 180))} fill="black" opacity=".1" />
         <g data-figure dangerouslySetInnerHTML={{ __html: figure }} />
         {canHold &&
@@ -120,9 +127,19 @@ export function Stage({ canEdit }: { canEdit: boolean }) {
               </circle>
             )
           })}
+        </g>
       </g>
     </svg>
   )
+}
+
+interface Fit { k: number; x: number; y: number }
+/** As large as somebody who stands is, or smaller if there is more to see. */
+function fitOf({ left, right, top, bottom }: Frame, tall: number): Fit {
+  const k = Math.min(1.35, 430 / tall, 580 / (right - left), 515 / (Math.max(0, bottom) - top))
+  const x = left * k < -290 || right * k > 290 ? (-(left + right) / 2) * k : 0
+  // It stands on the same line, unless something would be cut off.
+  return { k, x, y: Math.min(45 - bottom * k, Math.max(0, -470 - top * k)) }
 }
 
 /** Marks on the ground that go by: the figure itself stays in the middle. */

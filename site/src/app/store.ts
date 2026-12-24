@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react"
 import type { Key, Pose, Scene } from "toonpose"
 import { MOTIONS } from "toonpose"
 
-export type Part = "head" | "torso" | "left" | "right" | "leftLeg" | "rightLeg" | "whole"
+export type Part = "head" | "torso" | "left" | "right" | "leftLeg" | "rightLeg" | "whole" | "wings"
 interface State {
   scene: Scene
   /** Seconds. A loop goes on over the end of its round. */

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { LinkIcon, Redo2Icon, Undo2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Toggle } from "@/components/ui/toggle"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { JsonPanel } from "@/app/JsonPanel"
 import { LookPanel, Outfits } from "@/app/LookPanel"
@@ -123,7 +124,10 @@ function Viewer() {
   return (
     <div className="flex min-h-svh flex-col">
       <Header />
-      <div className="relative h-[58svh]"><Stage canEdit={false} /></div>
+      <div className="relative h-[58svh]">
+        <Stage canEdit={false} />
+        <div className="absolute top-3 left-3"><Things /></div>
+      </div>
       <Timeline canEdit={false} />
       <div className="flex flex-col gap-4 p-3">
         <MotionPanel columns="grid-cols-4" />
@@ -134,12 +138,21 @@ function Viewer() {
   )
 }
 
+/** One switch for all things around the figure. */
+export function Things() {
+  const isShown = useApp((s) => s.scene.props !== false)
+  const hasAny = useApp((s) => !!s.scene.motion.props?.length)
+  if (!hasAny) return null
+  return <Toggle size="sm" variant="outline" className="h-6 bg-background px-2 text-xs dark:bg-background" pressed={isShown} onPressedChange={(on) => edit({ props: on ? undefined : false }, "props")}>{t("物件", "Things")}</Toggle>
+}
+
 function Views() {
   return (
     <div className="absolute top-3 left-3 flex gap-1">
       {([[t("正面", "Front"), 0], [t("側面", "Side"), 90], [t("背面", "Back"), 180]] as const).map(([name, around]) => (
         <Button key={around} variant="outline" size="xs" className="bg-background dark:bg-background" onClick={() => look({ above: 6, around })}>{name}</Button>
       ))}
+      <Things />
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Toggle } from "@/components/ui/toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { LOOP, MOOD, t } from "./i18n"
 import { addHere } from "./PosePanel"
@@ -93,9 +94,9 @@ export function Timeline({ canEdit }: { canEdit: boolean }) {
 /** The time a key takes to be reached, or a walk that goes on until the next one. */
 function Segment({ from: k, i, keys, seconds, isLoop }: { from: Key; i: number; keys: readonly Key[]; seconds: number; isLoop: boolean }) {
   if (isLoop) return null
-  const start = i === 0 ? k.at : Math.max(k.at - (k.over ?? 0), keys[i - 1]!.at)
+  const start = i === 0 ? k.at : keys[i - 1]!.pass ? keys[i - 1]!.at : Math.max(k.at - (k.over ?? 0), keys[i - 1]!.at)
   const next = keys[i + 1]
-  const end = next ? Math.max(next.at - (next.over ?? 0), k.at) : seconds
+  const end = next ? (k.pass ? k.at : Math.max(next.at - (next.over ?? 0), k.at)) : seconds
   return (
     <>
       {k.at > start && <div className="absolute top-5 h-5 bg-foreground/15" style={{ left: percent(start / seconds), width: percent((k.at - start) / seconds) }} />}
@@ -202,9 +203,10 @@ function KeyFields({ index }: { index: number }) {
   }
   return (
     <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-2" data-key-fields>
-      {!motion.loop && <Seconds label={t("花幾秒到這裡", "Seconds to get here")} value={key.over ?? 0} min={0} max={before ? r2(key.at - before.at) : 0} disabled={!before} onChange={(over) => changeKey(index, { over }, "over")} />}
+      {!motion.loop && <Seconds label={t("花幾秒到這裡", "Seconds to get here")} value={before?.pass ? r2(key.at - before.at) : key.over ?? 0} min={0} max={before ? r2(key.at - before.at) : 0} disabled={!before || before.pass} onChange={(over) => changeKey(index, { over }, "over")} />}
       <Pick label={t("表情", "Mood")} value={key.mood ?? "calm"} names={MOOD} onChange={(mood) => changeKey(index, { mood: mood as Mood }, "mood")} />
       {!motion.loop && <Pick label={t("到了之後", "And then")} value={key.loop ? (typeof key.loop === "string" ? key.loop : "own") : "none"} names={loops as Record<string, string>} onChange={(v) => v !== "own" && changeKey(index, { loop: v === "none" ? undefined : (v as LoopName) }, "loop")} />}
+      {!motion.loop && index > 0 && index < keys.length - 1 && <Toggle size="sm" variant="outline" pressed={!!key.pass} onPressedChange={(pass) => changeKey(index, { pass: pass || undefined }, "pass")}>{t("不停頓", "No stop")}</Toggle>}
       <Button variant="outline" size="sm" onClick={remove} disabled={keys.length < (motion.loop ? 3 : 2)}><Trash2Icon data-icon="inline-start" />{t("刪掉", "Delete")}</Button>
       <span className="ml-auto">{total}</span>
     </div>
