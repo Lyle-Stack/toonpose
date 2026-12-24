@@ -37,28 +37,16 @@ bun run dev
 ## 用在自己的動畫
 
 ```ts
-import { OUTFITS, drawFigure, propsAt, readScene, sample, sceneBody } from "toonpose";
+import { BODIES, MOTIONS, OUTFITS, drawFigure, propsAt, sample } from "toonpose";
 
-const { scene, problems } = readScene(text); // 寫錯的地方在 problems
-if (scene) {
-  const body = sceneBody(scene);
-  const { bones, mood } = sample(scene.motion, body, 1.5); // 第 1.5 秒
-  const props = scene.props === false ? [] : propsAt(scene.motion, body, 1.5); // 椅子、籃球這類物件
-  svg.innerHTML = drawFigure(bones, { body, mood, props, camera: scene.camera, outfit: OUTFITS[scene.outfit] });
-}
+const { bones, mood, blink } = sample(MOTIONS.wave, BODIES.toon, 1); // 第 1 秒
+const props = propsAt(MOTIONS.wave, BODIES.toon, 1); // 椅子、籃球這類物件
+const svg = drawFigure(bones, { body: BODIES.toon, camera: { around: 25, above: 6 }, mood, blink, outfit: OUTFITS.tee, props });
 ```
 
-- 同一個時間永遠畫出同一張圖，所以可以逐格輸出影片。
-- 人物站在 `0 0`，頭在上方，`viewBox` 要留位置，例如 `-150 -350 300 380`。
-- 圖永遠以人物為中心。`travel()` 給人物走到哪裡，`follow()` 給跟著走的鏡頭，`frameOf()` 給放得下整個動作的範圍。
-- 沒有用打包工具的網頁：`bun run build` 之後用 `<script src="dist/toonpose.js">`，全部都在 `toonpose` 裡。
-- 頭可以換成自己畫的（`head`），或用不同角度的圖片（`headOfViews`）。
-
-## 現成的動作
-
-共 255 個。`LIBRARY` 依種類分組：走路跑步、跳躍、翻滾空翻、武術與打鬥、遊戲與英雄、天空、球類、健身體操、辦公室、日常生活、情緒手勢。`MOTIONS` 是同一批動作，直接用名稱拿，例如 `MOTIONS.backflip`。
-
-有些動作帶著示意用的物件（椅子、籃框、球拍、手機、腳踏車）。預設會顯示，場景寫 `"props": false` 就全部藏起來。
+- **[使用說明](docs/usage.md)**：安裝、位置和鏡頭、改動作、自己寫動作。寫程式的人和 AI agent 從這裡開始。
+- **[動作目錄](docs/motions.md)**：255 個動作的名稱、長度、物件和最適合的角度。
+- **[範例](examples)**：每個都能直接執行，例如 `bun examples/strip.ts backflip`。
 
 ## 資料夾
 
@@ -69,9 +57,11 @@ if (scene) {
 | `src/motions` | 現成的動作，一個種類一個檔案 |
 | `src/poses.ts` | 現成的姿勢 |
 | `src/scene.ts` | 讀寫場景的 JSON |
+| `docs` | 使用說明和動作目錄 |
+| `examples` | 範例 |
 | `site` | 網站（React、shadcn/ui） |
 
-檢查：`bun run test`、`bun run typecheck`。
+檢查：`bun run test`、`bun run typecheck`。改了動作之後執行 `bun run catalogue` 更新目錄。
 
 ## 致謝
 
@@ -90,8 +80,8 @@ toonpose 參考了這些作品的想法，沒有使用它們的程式、模型�
 Poses and motions of a cartoon figure, written as JSON. The proportions can be silly, but the joints only bend as far as a person's do.
 
 - **Site:** copy the guide for an AI, paste the JSON it writes, then drag to adjust. The whole scene is in the link and is never sent to a server. Run it with the three commands above.
-- **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. See the example above.
-- **Motions:** there are 255. `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
+- **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. See the example above, and `examples/` for more.
+- **Motions:** there are 255, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
 - **All fields and ranges:** `aiGuide()`.
 
 ### Thanks

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { SeenHead } from "..";
-import { BODIES, MOTIONS, OUTFITS, drawFigure, headOfViews, picture, reshape, sample } from "..";
+import { BODIES, MOTIONS, OUTFITS, drawFigure, frameAt, headOfViews, picture, reshape, sample, viewOf } from "..";
+import { add, rotate } from "../core/math";
 import { SOME, all } from "../some";
 
 test("the same moment is the same picture, in any order", () => {
@@ -76,4 +77,20 @@ describe("a head of your own", () => {
   test("a picture's address cannot break out of the SVG", () => {
     expect(picture('a"><script>', { chin: [0, 1], height: 1, top: 0, width: 1 }).draw).toBe('<image href="a&quot;>&lt;script>" width="1" height="1"/>'.replace("&quot;>", "&quot;>"));
   });
+});
+test("a head that leans is all in the frame", () => {
+  const body = BODIES.toon;
+  const camera = { above: 6, around: -75 };
+  for (let t = 0; t < MOTIONS.backflip.seconds; t += 0.05) {
+    const frame = frameAt(MOTIONS.backflip, body, camera, t);
+    const { head } = sample(MOTIONS.backflip, body, t).bones;
+    for (let a = 0; a < 360; a += 10) {
+      const [c, s] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+      const [x, y] = viewOf(camera).dot(add(head.at, rotate(head.turn, [0, ((c + 1) * body.head.height) / 2, (s * body.head.depth) / 2])));
+      expect(x).toBeGreaterThan(frame.left);
+      expect(x).toBeLessThan(frame.right);
+      expect(y).toBeGreaterThan(frame.top);
+      expect(y).toBeLessThan(frame.bottom);
+    }
+  }
 });

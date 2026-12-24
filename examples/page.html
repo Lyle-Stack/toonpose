@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- A page without a bundler: `bun run build` first, then open this file. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>toonpose in a page</title>
+<style>
+  body { margin: 0; background: #f2efe1; }
+  svg { display: block; width: 100vw; height: 100vh; }
+</style>
+<svg id="stage"></svg>
+<script src="../dist/toonpose.js"></script>
+<script>
+  // A function around it all, so that no name here gets in the way of another script.
+  (() => {
+    const T = toonpose;
+    const { around = 25, motion } = T.LIBRARY.balls.jumpShot;
+    const body = T.BODIES.toon;
+    const camera = { above: 6, around };
+    const stage = document.getElementById("stage");
+    const { bottom, left, right, top } = T.frameOf(motion, body, camera);
+    stage.setAttribute("viewBox", [left, top, right - left, bottom - top].join(" "));
+
+    // Only the time decides. A film renderer can call this for each frame, in any order.
+    function seek(time) {
+      const { blink, bones, mood } = T.sample(motion, body, time);
+      const [at, eye] = [T.travel(motion, body, time), T.follow(motion, body, time)];
+      const [x, y] = T.viewOf(camera).dot([at[0] - eye[0], 0, at[2] - eye[2]]);
+      const props = T.propsAt(motion, body, time);
+      stage.innerHTML = `<g transform="translate(${x} ${y})">${T.drawFigure(bones, { blink, body, camera, mood, outfit: T.OUTFITS.sport, props })}</g>`;
+    }
+    window.seek = seek;
+    // With GSAP: const now = { t: 0 }; timeline.to(now, { t: motion.seconds, duration: motion.seconds, ease: "none", onUpdate: () => seek(now.t) });
+
+    const start = performance.now();
+    const play = (now) => { seek(Math.max(0, (now - start) / 1000) % motion.seconds); requestAnimationFrame(play); };
+    if (!location.hash.includes("still")) requestAnimationFrame(play);
+    else seek(0);
+  })();
+</script>
+</html>

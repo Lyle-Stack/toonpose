@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "bun run --cwd site dev",
     "build": "bun build src/browser.ts --format=iife --minify --outfile=dist/toonpose.js",
+    "catalogue": "bun docs/catalogue.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

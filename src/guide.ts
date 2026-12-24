@@ -63,7 +63,7 @@ All angles are in degrees. "left" is the FIGURE's own left, which is on the righ
 - touch: { "at": ${list(SPOTS)}, "offset": [x, y, z] }: puts the fingertips there and works out all the angles. Use it for every contact, do not guess angles. "leftArm" is for the right hand and "rightArm" for the left. offset is to its left, up, front, in units where a hand is 24 long. "leftHip", "leftKnee" and "leftEar" are for the left hand, the ones with "right" for the right hand, "desk" and "floor" are in front of or under the shoulder.
 
 ### Leg
-- lift ${range(leg.lift)}, toward ${range(leg.toward)}: the thigh. toward 90 is to the front, 0 to the side, -90 to the back. To the back it goes ${legLift(-90)} at most.
+- lift ${range(leg.lift)}, toward ${range(leg.toward)}: the thigh. toward 90 is to the front, 0 to the side, -90 to the back. The default is 0: write "toward": 90 for every leg that steps, sits or kicks to the front. To the back it goes ${legLift(-90)} at most.
 - bend ${range(leg.bend)}: the knee. foot ${range(leg.foot)}: the sole stays level by itself, + is toes up, - is heel up. twist ${range(leg.twist)}: turns the thigh, so a bent shin swings to the other leg below 0. More than -40 only when the thigh is out to the side: { "lift": 96, "toward": 52, "bend": 94, "twist": -104 } puts an ankle on the other knee, and "reach": 1 makes a short leg long enough for that.
 
 ## Prop

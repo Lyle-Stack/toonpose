@@ -29,16 +29,19 @@ export function follow(motion: Motion, body: Body, time: number): Vec {
 
 /** A ball has only a middle. */
 const AROUND: readonly Vec[] = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+/** A head that leans is wider than from ear to ear, so there are points between the six as well. */
+const ROUND: readonly Vec[] = [...AROUND, ...[-0.71, 0.71].flatMap((a) => [-0.71, 0.71].flatMap((b): Vec[] => [[a, b, 0], [a, 0, b], [0, a, b]]))];
 /** Points around everything at one moment, seen from under the hips. */
 function pointsOf(bones: Bones, body: Body, props: readonly Placed[]): Vec[] {
   const { width, height, depth } = body.head;
-  const head = [[0, 0, 0], [0, 1, 0], [1, 0.5, 0], [-1, 0.5, 0], [0, 0.5, 1], [0, 0.5, -1]].map(([x, y, z]) => add(bones.head.at, rotate(bones.head.turn, [(x! * width) / 2, y! * height, (z! * depth) / 2])));
+  const head = ROUND.map(([x, y, z]) => add(bones.head.at, rotate(bones.head.turn, [(x * width) / 2, ((y + 1) * height) / 2, (z * depth) / 2])));
+  const hips = AROUND.map((v) => add(bones.pelvis.at, mul(v, Math.max(body.hips, body.depth))));
   const limbs = [bones.left, bones.right, bones.leftLeg, bones.rightLeg].flatMap((l) => l.points);
   const ends = [...[bones.left, bones.right].map((a) => add(a.points[2], mul(a.fingers, HAND * body.hand))), ...[bones.leftLeg, bones.rightLeg].map((l) => add(l.points[2], mul(l.toes, 20 * body.foot)))];
   const wide = (body.torso + height * 0.45) * 1.1;
   const wings = bones.wings ? [-1, 1].map((s) => add(bones.torso.at, rotate(bones.torso.turn, [s * wide * bones.wings!.open, body.torso * 0.75 + wide * 0.4 * bones.wings!.open, -body.depth]))) : [];
   const things = props.length ? propParts(props, body, viewOf({ above: 0, around: 0 }), 5).parts.flatMap((p) => p.flesh.flatMap(({ points, r }) => (points.length > 1 ? points : AROUND.map((v) => add(points[0]!, mul(v, r)))))) : [];
-  return [...head, ...limbs, ...ends, ...wings, ...things];
+  return [...head, ...hips, ...limbs, ...ends, ...wings, ...things];
 }
 
 export interface Frame {
@@ -59,7 +62,8 @@ const seen = new WeakMap<Motion, { body: Body; points: Vec[]; things: Vec[] }>()
 export function frameOf(motion: Motion, body: Body, camera: Camera, withProps = true): Frame {
   let known = seen.get(motion);
   if (known?.body !== body) {
-    const COUNT = 20;
+    // Often enough for a long one too.
+    const COUNT = Math.min(240, Math.max(20, Math.ceil(motion.seconds * 8)));
     known = { body, points: [], things: [] };
     for (let i = 0; i <= COUNT; i += 1) {
       const t = (i / COUNT) * motion.seconds;
