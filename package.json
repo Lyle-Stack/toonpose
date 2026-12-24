@@ -1,0 +1,23 @@
+{
+  "name": "toonpose",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./dist/toonpose.js"
+  },
+  "files": ["src", "dist"],
+  "scripts": {
+    "dev": "bun run --cwd site dev",
+    "build": "bun build src/browser.ts --format=iife --minify --outfile=dist/toonpose.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

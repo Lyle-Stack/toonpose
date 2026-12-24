@@ -1,0 +1,13 @@
+node_modules
+dist
+*.tsbuildinfo
+.env*
+!.env.example
+*.log
+.DS_Store
+# Heads and tests of your own. Nothing in here becomes public.
+local
+# Written by `npx skills add shadcn/ui`.
+.claude
+.agents
+skills-lock.json

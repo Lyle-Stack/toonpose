@@ -1,0 +1,13 @@
+export { BODIES, reshape, type Body, type Change, type LimbName } from "./core/body";
+export { HANDLES, drag, handleAt, type Handle } from "./core/drag";
+export { EASE, poseAt, sample, travel, type Key, type LoopName, type Mood, type Motion } from "./core/motion";
+export { LIMITS, type Arm, type Hand, type Leg, type Pose, type Spot, type Touch } from "./core/pose";
+export { solve, type Bones } from "./core/solve";
+export { drawFigure, type FigureOptions } from "./draw/figure";
+export { LOOK, drawnHead, type Head, type Look, type SeenHead } from "./draw/head";
+export { OUTFITS, type Outfit } from "./draw/outfit";
+export { viewOf, type Camera } from "./draw/view";
+export { MOTIONS, POSES, TOUCH } from "./presets";
+export { headOfViews, picture, type HeadView, type ViewsOptions } from "./draw/views";
+export { aiGuide } from "./guide";
+export { HANDS, LONG, LOOPS, MOODS, RANGES, SPOTS, WIDE, readScene, sceneBody, writeScene, type BodyName, type OutfitName, type Problem, type Scene } from "./scene";
