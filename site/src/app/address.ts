@@ -2,12 +2,16 @@ import { useEffect } from "react"
 import type { GroupName, MotionName, Scene } from "toonpose"
 import { LIBRARY, MOTIONS, readScene } from "toonpose"
 import { FRAMES, type FrameName } from "./shot"
+import { readRow, rowOf, writeRow } from "./row"
 import type { State } from "./store"
-import { ENTRIES, GROUP_OF, SPEEDS, get, ownId, set, useApp } from "./store"
+import { GROUP_OF, SPEEDS, bestAround, get, ownId, ownRow, set, useApp } from "./store"
+
+const has = <T extends object>(all: T, key: string): key is Extract<keyof T, string> => Object.hasOwn(all, key)
 
 // All of it is in the part of the address after #, which a browser does not send to the server:
 //   #jumps                          a kind of motion on the wall
 //   #backflip?body=real&frame=tall  a motion that comes with it
+//   #walk*3,backflip,wave           several in a row, a loop with its seconds
 //   #<the packed scene>?edit        one that was changed, or written by an AI
 const MOST = 400_000
 
@@ -48,20 +52,19 @@ export async function toHash(state: State): Promise<string> {
   if (view.frame !== "wide") more.set("frame", view.frame)
   if (view.isStill) more.set("still", "1")
   if (view.speed !== 1) more.set("speed", String(view.speed))
-  const id = ownId(state)
-  const isPlain = id && Object.keys(scene.body).every((k) => k === "from" || Object.keys(scene.body[k as "long"] ?? {}).length === 0)
+  const row = ownRow(state)
+  const name = row ? writeRow(row) : ownId(state)
+  const isPlain = name && Object.keys(scene.body).every((k) => k === "from" || Object.keys(scene.body[k as "long"] ?? {}).length === 0)
   if (isPlain) {
     const { camera } = scene
     if (scene.body.from !== "toon") more.set("body", scene.body.from)
     if (scene.outfit !== "tee") more.set("outfit", scene.outfit)
-    if (camera.around !== (ENTRIES[id].around ?? 25)) more.set("around", String(camera.around))
+    if (camera.around !== bestAround(state)) more.set("around", String(camera.around))
     if (camera.above !== 6) more.set("above", String(camera.above))
     if (scene.props === false) more.set("props", "0")
   }
-  return `#${isPlain ? id : await pack(scene)}${more.size ? `?${more}` : ""}`
+  return `#${isPlain ? name : await pack(scene)}${more.size ? `?${more}` : ""}`
 }
-
-const has = <T extends object>(all: T, key: string): key is Extract<keyof T, string> => Object.hasOwn(all, key)
 
 async function open(hash: string) {
   const [what = "", query = ""] = hash.replace(/^#/, "").split("?")
@@ -72,18 +75,29 @@ async function open(hash: string) {
   const base = query ? { ...now, scene: { ...now.scene, body: { from: "toon" as const }, outfit: "tee" as const }, view: { frame: "wide", isStill: false, speed: 1 } as State["view"] } : now
   let scene: Scene | null
   let id: MotionName | null = null
-  if (has(MOTIONS, what)) {
-    id = what
+  let { steps } = now
+  // A packed scene has neither of these letters.
+  const isRow = /[,*]/.test(what)
+  if (isRow) {
+    const written = readRow(what)
+    if (!written.length) return set({ page: "wall" })
+    // Going back to it does not have to work it out again.
+    if (writeRow(steps) !== writeRow(written)) steps = written
+  }
+  if (isRow || has(MOTIONS, what)) {
+    if (!isRow) id = what as MotionName
+    const motion: Scene["motion"] = id ? MOTIONS[id] : rowOf(steps).motion
+    const best = bestAround({ ...now, id, scene: { ...now.scene, motion }, steps })
     const number = (key: string, or: number) => (more.has(key) ? Number(more.get(key)) : or)
     const said = {
       body: more.has("body") ? { from: more.get("body") } : base.scene.body,
-      camera: { above: number("above", 6), around: number("around", ENTRIES[id].around ?? 25) },
+      camera: { above: number("above", 6), around: number("around", best) },
       motion: { keys: [{ at: 0 }], seconds: 1 },
       outfit: more.get("outfit") ?? base.scene.outfit,
       ...(more.get("props") === "0" && { props: false }),
     }
     const read = readScene(JSON.stringify(said)).scene
-    scene = read && { ...read, motion: MOTIONS[id] }
+    scene = read && { ...read, motion }
   } else scene = await unpack(what)
   // While it was unpacked somebody can have gone on.
   if (location.hash !== hash) return
@@ -98,6 +112,7 @@ async function open(hash: string) {
     page: more.has("edit") ? "edit" : "scene",
     past: [],
     scene,
+    steps,
     time: 0,
     view: { frame: has(FRAMES, frame) ? (frame as FrameName) : "wide", isStill: more.has("still") || base.view.isStill, speed: SPEEDS.find((s) => s === speed) ?? 1 },
   })
@@ -123,10 +138,12 @@ export function useAddress() {
   }, [])
   useEffect(() => {
     if (page === "wall") return
+    const from = location.hash
     const wait = setTimeout(async () => {
       const hash = await toHash(get())
       const now = get()
-      if (now.scene === scene && now.view === view && now.page === page && hash !== location.hash) history.replaceState(null, "", hash)
+      // Somebody can have clicked on a link just now: then that one counts.
+      if (now.scene === scene && now.view === view && now.page === page && location.hash === from && hash !== from) history.replaceState(null, "", hash)
     }, 500)
     return () => clearTimeout(wait)
   }, [scene, view, page, group, id])

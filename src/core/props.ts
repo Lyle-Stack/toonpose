@@ -3,7 +3,7 @@ import { deskHeight, hipHeight, seatHeight, seatPad, tallOf } from "./body";
 import type { Quat, Vec } from "./math";
 import { RAD, across, add, clamp, combine, cross, fromAxes, mixVec, mul, rotate, sub, turn, unit } from "./math";
 import type { Motion } from "./motion";
-import { EASE, sample, travel } from "./motion";
+import { EASE, phaseAt, sample, travel } from "./motion";
 import type { ArmBones, Bones } from "./solve";
 import { HAND } from "./solve";
 
@@ -30,7 +30,11 @@ export interface Prop {
   size?: number;
   /** For what is carried and thrown: where it is at these times. */
   path?: readonly Stop[];
+  /** Only there from one second to another. It fades in just before, and out just after. */
+  during?: readonly [number, number];
 }
+/** Seconds. */
+const FADE = 0.25;
 export const PROPS = [
   "chair", "desk", "laptop", "mouse", "board", "door", "wall", "block", "stairs", "hurdle", "bar", "ladder", "trampoline", "sandpit",
   "basketball", "hoop", "football", "volleyball", "baseball", "tennisBall", "bowlingBall",
@@ -77,6 +81,8 @@ export interface Placed {
   on?: Anchor;
   /** Both hands, for what is between them. */
   hands: readonly [Vec, Vec];
+  /** Under 1 while it fades in or out. */
+  seen?: number;
 }
 
 export const ballSize = (body: Body, is: PropName = "basketball") => tallOf(body) * 0.068 * ((BALLS as Partial<Record<PropName, number>>)[is] ?? 1);
@@ -85,21 +91,43 @@ export const STAIR = [0.3, 0.42] as const;
 /** From one rung of a ladder to the next. */
 export const RUNG = 0.4;
 
+// Where a chair stands and where a ball is caught is the same in every picture, so it is worked out once.
+const stills = new WeakMap<Motion, WeakMap<Body, Map<number, Bones>>>();
+function stillAt(motion: Motion, body: Body, time: number): Bones {
+  const { loop, seconds } = motion;
+  const t = Math.round((loop ? ((time % seconds) + seconds) % seconds : time) * 1e6) / 1e6;
+  const bodies = stills.get(motion) ?? new WeakMap<Body, Map<number, Bones>>();
+  stills.set(motion, bodies);
+  const known = bodies.get(body) ?? new Map<number, Bones>();
+  bodies.set(body, known);
+  const bones = known.get(t) ?? sample(motion, body, t).bones;
+  known.set(t, bones);
+  return bones;
+}
+
 /** The props of a motion at a moment, for `drawFigure`. */
 export function propsAt(motion: Motion, body: Body, time: number): Placed[] {
   if (!motion.props?.length) return [];
-  const { props, loop, seconds } = motion;
+  const { loop, seconds } = motion;
+  const seenOf = ({ during }: Prop) => (during ? clamp(1 - Math.max(during[0] - time, time - during[1]) / FADE, 0, 1) : 1);
+  const props = motion.props.filter((p) => seenOf(p) > 0);
+  if (!props.length) return [];
+  /** The one that belongs to this one. When there are several, one after the other, it is the last that is there by then. */
+  const other = (is: PropName, { during }: Prop) => {
+    const at = during ? clamp(time, during[0], during[1]) : time;
+    return motion.props!.findLast((p) => p.is === is && (p.during?.[0] ?? 0) <= at);
+  };
   const now = travel(motion, body, time);
   const tall = tallOf(body);
-  const bonesAt = (t: number) => sample(motion, body, t).bones;
+  let own: Bones | undefined;
+  const bonesAt = (t: number) => (t === time ? (own ??= sample(motion, body, t).bones) : stillAt(motion, body, t));
   const facingAt = (t: number) => {
     const [x, , z] = rotate(bonesAt(t).pelvis.turn, [0, 0, 1]);
     return Math.hypot(x, z) < 1e-6 ? 0 : Math.atan2(x, z) / RAD;
   };
   const offset = ({ left = 0, up = 0, front = 0 }: { left?: number; up?: number; front?: number }): Vec => [left * tall, up * tall, front * tall];
-  const hoop = props.find((p) => p.is === "hoop");
   const handsAt = (t: number): [Vec, Vec] => [inHand(bonesAt(t).left, body, 0), inHand(bonesAt(t).right, body, 0)];
-  const phase = loop ? (((time % seconds) + seconds) % seconds) / seconds : 0;
+  const phase = phaseAt(motion, time);
   const stands = (prop: Prop): Placed => {
     const t = prop.by ?? 0;
     const facing = turn([0, 1, 0], facingAt(t));
@@ -115,14 +143,15 @@ export function propsAt(motion: Motion, body: Body, time: number): Placed[] {
     const [left, right] = handsAt(time);
     const own = LEVEL.includes(prop.is) ? upright : combine(axesOf(bones, on, left, right, upright), combine(turn([0, 1, 0], prop.turn ?? 0), turn([1, 0, 0], (SLANT[prop.is] ?? 0) * (on === "left" ? -1 : 1))));
     const spot: Vec = on === "hips" ? [0, -travel(motion, body, time)[1], 0] : holderOf(bones, body, on, 0);
-    const arrow = props.find((p) => p.is === "arrow")?.path?.findLast((s) => s.on === "right")?.at ?? Infinity;
+    const arrow = other("arrow", prop)?.path?.findLast((s) => s.on === "right")?.at ?? Infinity;
     // A block is pushed, not carried: it stays on the floor.
     const at: Vec = prop.is === "block" ? [spot[0], 0, spot[2]] : spot;
     return { at: add(at, rotate(own, offset(prop))), hands: [left, right], high: prop.is === "block" ? spot[1] * 1.2 : bones.pelvis.at[1], is: prop.is, on, rolled: prop.is === "bow" ? (time <= arrow ? 1 : 0) : phase * 360, size: prop.size ?? 1, turn: own };
   };
-  return props.map((prop) => {
+  const placed = (prop: Prop): Placed => {
     if (!prop.path?.length) return prop.on && prop.by === undefined ? held(prop, prop.on) : stands(prop);
     const { path } = prop;
+    const hoop = other("hoop", prop);
     const r = prop.is in BALLS ? ballSize(body, prop.is) * (prop.size ?? 1) : 0;
     /** Where a stop is in the world, at that time. */
     const place = (stop: Stop, t: number): Vec => {
@@ -170,6 +199,10 @@ export function propsAt(motion: Motion, body: Body, time: number): Placed[] {
     // It turns while it flies.
     const spins = isCarried ? 0 : (p * (b.at - a.at) * 500) % 360;
     return { at: add(sub(at, now), [0, arc, 0]), hands: handsAt(time), high: 0, is: prop.is, rolled: spins, size: prop.size ?? 1, turn: turn([0, 1, 0], facingAt(time) + (prop.turn ?? 0)) };
+  };
+  return props.map((prop) => {
+    const seen = seenOf(prop);
+    return seen < 1 ? { ...placed(prop), seen } : placed(prop);
   });
 }
 

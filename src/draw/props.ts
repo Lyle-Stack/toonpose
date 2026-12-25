@@ -13,7 +13,18 @@ import { hull, inked, line, stroke } from "./view";
 /** What is flat on the ground, under everything, and the parts of the others. */
 export function propParts(props: readonly Placed[], body: Body, view: View, ink: number): { floor: string; parts: Part[] } {
   const parts: Part[] = [];
-  const floor = props.map((prop, n) => THINGS[prop.is](kitOf(prop, n, body, view, ink, parts)) ?? "").join("");
+  const floor = props.map((prop, n) => {
+    const { seen = 1 } = prop;
+    const from = parts.length;
+    const flat = THINGS[prop.is](kitOf(prop, n, body, view, ink, parts)) ?? "";
+    if (seen >= 1) return flat;
+    const faded = (svg: string) => svg && `<g opacity="${seen.toFixed(2)}">${svg}</g>`;
+    for (const part of parts.slice(from)) {
+      const { svg } = part;
+      part.svg = (drawn) => faded(svg(drawn));
+    }
+    return faded(flat);
+  }).join("");
   return { floor, parts };
 }
 

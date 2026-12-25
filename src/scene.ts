@@ -34,14 +34,16 @@ export const LONG = ["head", "neck", "torso", "arms", "hands", "legs", "feet"] a
 export const WIDE = ["all", "neck", "torso", "belly", "arms", "legs", "leftArm", "rightArm", "leftLeg", "rightLeg"] as const;
 
 type Range = readonly [number, number];
+/** Several motions in a row can turn many times. */
+const TURNS: Range = [-25000, 25000];
 /** What each number may be. The guide for an AI and the check of what it writes both come from here. */
 export const RANGES = {
   arm: { bend: LIMITS.arm.bend, lift: LIMITS.arm.lift, reach: [0, 1], roll: LIMITS.arm.roll, toward: LIMITS.arm.toward, twist: LIMITS.arm.twist, wrist: LIMITS.arm.wrist },
   camera: { above: [-10, 35], around: [-360, 360] },
   head: LIMITS.head,
   leg: { bend: LIMITS.leg.bend, foot: [-90, 90], lift: [0, 120], reach: [0, 1], toward: [-90, 120], twist: LIMITS.leg.twist },
-  go: { front: [-40, 40], left: [-40, 40] },
-  pose: { facing: [-1080, 1080], fly: [-0.5, 3], hang: [0.1, 5], lift: [0, 1.5], seat: [0.1, 3] },
+  go: { front: [-200, 200], left: [-200, 200] },
+  pose: { facing: TURNS, fly: [-0.5, 3], hang: [0.1, 5], lift: [0, 1.5], seat: [0.1, 3] },
   prop: { by: [0, 120], front: [-10, 10], left: [-10, 10], size: [0.2, 5], turn: [-360, 360], up: [-1, 10] },
   size: [0.2, 4],
   climb: [-5, 5],
@@ -49,11 +51,11 @@ export const RANGES = {
   stop: { arc: [-3, 5], at: [0, 120], front: [-10, 10], left: [-10, 10], up: [-1, 10] },
   time: [0, 120],
   torso: LIMITS.torso,
-  whole: { rest: [0, 1], side: [-1080, 1080], spin: [-1080, 1080], tip: [-1080, 1080] },
+  whole: { rest: [0, 1], side: TURNS, spin: TURNS, tip: TURNS },
   wings: { flap: [-90, 90], open: [0, 1], raise: [-60, 80] },
 } as const satisfies Record<string, Range | Record<string, Range>>;
 const MOST_KEYS = 200;
-const MOST_PROPS = 20;
+const MOST_PROPS = 60;
 
 /** What was not used as it was written, and why. */
 export interface Problem {
@@ -144,8 +146,16 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
     if (!Array.isArray(v) || v.length > (at.endsWith("path") ? MOST_KEYS : MOST_PROPS)) return tell(at, "keys", `0..${at.endsWith("path") ? MOST_KEYS : MOST_PROPS}`), undefined;
     return v.map((x: unknown, i) => read(x, `${at}[${i}]`)).filter((x) => x !== undefined);
   };
+  const span = (v: unknown, at: string): Prop["during"] => {
+    if (v === undefined) return undefined;
+    if (!Array.isArray(v) || v.length !== 2) return tell(at, "number", "[from, to]"), undefined;
+    const [from, to] = v.map((n, i) => number(n, `${at}[${i}]`, RANGES.time));
+    if (from === undefined || to === undefined) return undefined;
+    if (to < from) tell(`${at}[1]`, "order", `>= ${from}`);
+    return [from, Math.max(from, to)];
+  };
   const prop = (v: unknown, at: string): Prop | undefined => {
-    const o = object(v, at, ["is", "on", ...Object.keys(RANGES.prop), "path"]);
+    const o = object(v, at, ["is", "on", ...Object.keys(RANGES.prop), "path", "during"]);
     const is = choice(o.is, `${at}.is`, PROPS);
     if (!is) return o.is === undefined ? (tell(`${at}.is`, "choice", PROPS.join(", ")), undefined) : undefined;
     let last = 0;
@@ -156,7 +166,7 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
       last = Math.max(last, time);
       return clean({ at: last, on: choice(stop.on, `${here}.on`, HOLDERS), ...rest });
     });
-    return clean({ is, on: choice(o.on, `${at}.on`, ANCHORS), ...numbers(o, at, RANGES.prop), path: path?.length ? path : undefined });
+    return clean({ is, on: choice(o.on, `${at}.on`, ANCHORS), ...numbers(o, at, RANGES.prop), path: path?.length ? path : undefined, during: span(o.during, `${at}.during`) });
   };
   const motion = (v: unknown, at: string, isInner = false): Motion | null => {
     const o = object(v, at, ["seconds", "keys", "loop", "speed", "climb", "props"]);

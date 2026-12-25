@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react"
 import type { GroupName, Key, MotionName, Pose, Scene } from "toonpose"
-import { LIBRARY, MOTIONS } from "toonpose"
+import { BODIES, LIBRARY, MOTIONS } from "toonpose"
+import type { Step } from "./row"
+import { isRowOf, rowOf } from "./row"
+import { isGoing } from "./shot"
 import type { FrameName } from "./shot"
 
 export type Page = "wall" | "scene" | "edit"
@@ -22,6 +25,8 @@ export interface State {
   group: GroupName
   /** The motion it began with. `null` when it came in a link or as JSON. */
   id: MotionName | null
+  /** What was put in a row on the wall. It stays there while something else is looked at. */
+  steps: readonly Step[]
   view: View
   scene: Scene
   /** Seconds. A loop goes on over the end of its round. */
@@ -41,6 +46,7 @@ let state: State = {
   part: "left",
   past: [],
   scene: { body: { from: "toon" }, camera: { above: 6, around: ENTRIES.walk.around ?? 25 }, motion: MOTIONS.walk, outfit: "tee" },
+  steps: [],
   time: 0,
   view: { frame: "wide", isStill: false, speed: 1 },
 }
@@ -72,6 +78,24 @@ export const look = (camera: Partial<Scene["camera"]>) => set({ scene: { ...stat
 export const setView = (view: Partial<View>, more: Partial<State> = {}) => set({ ...more, view: { ...state.view, ...view } })
 /** It is still the one from the wall, or `null` when something in it was changed. */
 export const ownId = ({ id, scene }: State) => (id && scene.motion === MOTIONS[id] ? id : null)
+/** What is shown is the row, or `null` when it is something else or was changed by hand. */
+export const ownRow = ({ scene, steps }: State) => (isRowOf(steps, scene.motion) ? steps : null)
+/** From where it is seen best. In a row that is from where the first one that goes somewhere is. */
+export function bestAround(state: State): number {
+  const row = ownRow(state)
+  const id = row ? (row.find((s) => isGoing(MOTIONS[s.id], BODIES.toon)) ?? row[0])?.id : ownId(state)
+  return (id && ENTRIES[id].around) ?? 25
+}
+/** Changes the row, and what is shown if that is the row. */
+export function setSteps(steps: readonly Step[]) {
+  if (state.page === "wall" || !ownRow(state) || !steps.length) return set({ steps })
+  const { motion } = rowOf(steps)
+  const { camera } = state.scene
+  const isBest = camera.around === bestAround(state)
+  const next = { ...state, scene: { ...state.scene, motion }, steps }
+  if (isBest) next.scene.camera = { ...camera, around: bestAround(next) }
+  set({ scene: next.scene, steps, time: Math.min(state.time, motion.seconds - 0.001) })
+}
 
 export function undo(way: "past" | "future") {
   const other = way === "past" ? "future" : "past"

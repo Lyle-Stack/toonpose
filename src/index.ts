@@ -1,3 +1,4 @@
+export { chain, type Chain, type Step } from "./chain";
 export { BODIES, reshape, type Body, type Change, type LimbName } from "./core/body";
 export { HANDLES, drag, handleAt, type Handle } from "./core/drag";
 export { EASE, poseAt, sample, travel, type Key, type LoopName, type Mood, type Motion } from "./core/motion";

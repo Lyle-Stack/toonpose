@@ -67,12 +67,13 @@ All angles are in degrees. "left" is the FIGURE's own left, which is on the righ
 - bend ${range(leg.bend)}: the knee. foot ${range(leg.foot)}: the sole stays level by itself, + is toes up, - is heel up. twist ${range(leg.twist)}: turns the thigh, so a bent shin swings to the other leg below 0. More than -40 only when the thigh is out to the side: { "lift": 96, "toward": 52, "bend": 94, "twist": -104 } puts an ankle on the other knee, and "reach": 1 makes a short leg long enough for that.
 
 ## Prop
-Simple things around the figure: { "is": Name, "by": seconds, "on": Anchor, "left", "front", "up", "turn", "size", "path": [Stop, ...] }
+Simple things around the figure: { "is": Name, "by": seconds, "on": Anchor, "left", "front", "up", "turn", "size", "path": [Stop, ...], "during": [from, to] }
 - Name: ${list(PROPS)}. Anchor: ${list(ANCHORS)}.
 - With "by" it stands where the figure is at that second. left, front and up are in heights of the figure. A chair, a desk and a laptop with the same "by" fit together. A door opens at its "by".
 - With "on" and no "by" it goes along with that part: a cup or a bat in "left", a bag on "back", a bicycle under "hips". What is held fits the hand by itself, use left, front and up only for small corrections.
 - With "on" and "by" it stands where that part is at that second: a bar at "hands" for somebody who hangs.
 - A ball needs a path: { "at": seconds, "on": ${list(HOLDERS)}, "arc": number }. With the same "on" twice it is carried, otherwise it flies there, "arc" higher than the straight line.
+- With "during" it is only there from one second to another. Without it, all the time.
 
 ## Examples
 Sitting: ${writeScene(POSES.sit).replace(/\s+/g, " ")}

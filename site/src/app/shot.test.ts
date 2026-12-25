@@ -3,6 +3,7 @@ import type { MotionName, Scene } from "toonpose"
 import { BODIES, MOTIONS, follow, frameAt, sceneBody, travel, viewOf } from "toonpose"
 import { describe, expect, test } from "vitest"
 import { forAi } from "./forAi"
+import { MOST_STEPS, readRow, rowOf, stepOf, writeRow } from "./row"
 import { FRAMES, canStandStill, isGoing, shotOf } from "./shot"
 
 const sceneOf = (id: MotionName, more: Partial<Scene> = {}): Scene => ({ body: { from: "toon" }, camera: { above: 6, around: -70 }, motion: MOTIONS[id], outfit: "tee", ...more })
@@ -25,6 +26,23 @@ describe("shotOf", () => {
           expect(top + y, id).toBeGreaterThan(box[1] - 8)
           expect(bottom + y, id).toBeLessThan(box[1] + box[3] + 8)
         }
+      }
+    }
+  }, 60_000)
+
+  test.each([
+    ["runTurnBack", "walk", "longJump", "swimFree"], ["walk", "sitDown", "typing", "backflip"], ["climbStairs", "jumpShot", "jumpShot"], ["sprint", "roundOff", "backflip", "flyHero", "landWings"], ["cartwheel", "crawl", "slide", "climbRope"],
+  ] as MotionName[][])("all of a row is in the picture: %s, %s", (...ids) => {
+    const { motion } = rowOf(ids.map((id) => stepOf(id)))
+    const [body, camera] = [BODIES.toon, { above: 6, around: -60 }]
+    for (const isStill of [false, true]) {
+      const { box, eye } = shotOf(motion, body, camera, { aspect: 16 / 9, isStill, withProps: false })
+      for (let time = 0; time < motion.seconds; time += 0.21) {
+        const [at, cam] = [travel(motion, body, time), eye(time)]
+        const [x, y] = viewOf(camera).dot([at[0] - cam[0], 0, at[2] - cam[2]])
+        const { left, right, top, bottom } = frameAt({ ...motion, props: undefined }, body, camera, time)
+        const out = Math.max(box[0] - left - x, right + x - box[0] - box[2], box[1] - top - y, bottom + y - box[1] - box[3])
+        expect(out, `${isStill} ${time}`).toBeLessThan(8)
       }
     }
   }, 60_000)
@@ -92,4 +110,33 @@ describe("forAi", () => {
   test("without the things there are none", () => {
     expect(textOf(sceneOf("typing", { props: false }), "typing")).not.toContain("propsAt")
   })
+
+  test("a row is made again with the same motions", () => {
+    const steps = [stepOf("walk", 3), stepOf("drinkCoffee"), stepOf("wave")]
+    const { motion, starts } = rowOf(steps)
+    const row = steps.map((s, i) => ({ ...s, name: s.id, start: starts[i]! }))
+    const scene = sceneOf("walk", { motion })
+    const wanted = { id: null, isGoing: true, isZh: true, name: "", scene, shot: shotOf(motion, BODIES.toon, scene.camera, { aspect: 16 / 9 }), size: FRAMES.wide, speed: 1 }
+    const text = forAi({ ...wanted, row })
+    expect(text).toContain('{ motion: "walk", seconds: 3 },')
+    expect(text).not.toContain("readScene")
+    const [picture, own] = [run(text), run(forAi(wanted))]
+    for (const time of [0, 1.7, starts[1]! + 1, starts[2]! + 0.5, 99]) {
+      expect(picture(time)).toMatch(/^<svg .*<path/)
+      expect(picture(time)).not.toMatch(/NaN|undefined/)
+      expect(own(time)).toBe(picture(time))
+    }
+    // The sizes of the body were changed: then it is all written out.
+    expect(forAi({ ...wanted, row, scene: { ...scene, body: { from: "toon", wide: { belly: 1.4 } } } })).toContain("readScene")
+  })
+})
+
+test("a row in the address", () => {
+  const steps = [stepOf("walk", 3), stepOf("backflip"), stepOf("wave")]
+  expect(writeRow(steps)).toBe("walk*3,backflip,wave")
+  expect(readRow("walk*3,backflip,wave")).toEqual(steps)
+  expect(readRow(writeRow([stepOf("backflip")]))).toEqual([stepOf("backflip")])
+  // Somebody wrote it by hand.
+  expect(readRow("walk*999,nobody,backflip*4,,constructor,run*x")).toEqual([stepOf("walk", 10), stepOf("backflip"), stepOf("run")])
+  expect(readRow(Array(50).fill("wave").join(","))).toHaveLength(MOST_STEPS)
 })

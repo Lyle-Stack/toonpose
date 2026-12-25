@@ -66,13 +66,33 @@ const easeOf = (keys: readonly Key[], i: number, time: number) => {
   return EASE[keys[i]!.ease ?? "inOut"](i === 0 ? 1 : Math.min(1, Math.max(0, (time - start) / (keys[i]!.at - start || 1e-6))));
 };
 
+/** How far a loop is in its round, from 0 to 1: this motion, or the one that a key of it has going. */
+export function phaseAt({ keys, loop, seconds }: Motion, time: number): number {
+  const part = (t: number, of: number) => (((t % of) + of) % of) / of;
+  if (loop) return part(time, seconds);
+  let i = keys.length - 1;
+  while (i > 0 && time < startOf(keys, i)) i -= 1;
+  // While it gets out of one that one still goes on.
+  const k = keys[i]!.loop ? i : i - 1;
+  const inner = keys[k] && loopOf(keys[k]);
+  return inner ? part(time - startOf(keys, k), inner.seconds) : 0;
+}
+
 /** What is between which poses at a time. */
 function moment({ keys, loop, seconds }: Motion, time: number): { blend: Blend; from: Key; to: Key; p: number } {
   if (loop && keys.length > 1) {
     const n = keys.length;
     const t = ((time % seconds) + seconds) % seconds;
+    // Who turns on and on is a turn further every round, and does not turn back for the next one.
+    const back = (keys[n - 1]!.pose?.facing ?? 0) - (keys[0]!.pose?.facing ?? 0);
+    const turned = Math.abs(back) > 180 ? Math.sign(back) * 360 : 0;
+    const round = Math.floor(time / seconds);
     // Keys before the first and after the last come from the round before and the next one.
-    const key = (k: number) => ({ ...keys[(k + n) % n]!, at: keys[(k + n) % n]!.at + Math.floor(k / n) * seconds });
+    const key = (k: number): Key => {
+      const own = keys[(k + n) % n]!;
+      const more = Math.floor(k / n);
+      return { ...own, at: own.at + more * seconds, ...(turned && { pose: { ...own.pose, facing: (own.pose?.facing ?? 0) + (round + more) * turned } }) };
+    };
     const i = keys.findLastIndex((k) => k.at <= t);
     const four = [key(i - 1), key(i), key(i + 1), key(i + 2)] as const;
     const [a, b, c, d] = four;

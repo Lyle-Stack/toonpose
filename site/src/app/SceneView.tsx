@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import type { BodyName, MotionName } from "toonpose"
 import { LIBRARY } from "toonpose"
-import { ArrowLeftIcon, BotIcon, ChevronLeftIcon, ChevronRightIcon, LinkIcon, SlidersHorizontalIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, BotIcon, ChevronLeftIcon, ChevronRightIcon, LinkIcon, MinusIcon, PlusIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
@@ -12,16 +12,20 @@ import { forAi } from "./forAi"
 import { BODY, FRAME, GROUP, isZh, t } from "./i18n"
 import { Outfits } from "./LookPanel"
 import { Choice } from "./Rows"
+import type { Step } from "./row"
+import { MOST_SECONDS, MOST_STEPS, rowOf, stepOf } from "./row"
 import type { FrameName } from "./shot"
 import { FRAMES, bodyOf, canStandStill, isGoing } from "./shot"
 import { Stage, shotFor, useShot } from "./Stage"
-import { ENTRIES, SPEEDS, edit, get, look, ownId, set, setView, useApp } from "./store"
+import { ENTRIES, SPEEDS, bestAround, edit, get, look, ownId, ownRow, set, setSteps, setView, useApp } from "./store"
 import { Play } from "./Timeline"
 
 const nameOf = (id: MotionName, isChanged: boolean) => ENTRIES[id].name[isZh ? 0 : 1] + (isChanged ? t("（改過）", " (changed)") : "")
 const copyForAi = () => {
   const { id, scene, view } = get()
-  const text = forAi({ id: ownId(get()), isGoing: isGoing(scene.motion, bodyOf(scene)), isZh, name: id ? nameOf(id, !ownId(get())) : "", scene, shot: shotFor(get()), size: FRAMES[view.frame], speed: view.speed })
+  const steps = ownRow(get())
+  const row = steps?.map((s, i) => ({ ...s, name: nameOf(s.id, false), start: rowOf(steps).starts[i]! }))
+  const text = forAi({ row, id: ownId(get()), isGoing: isGoing(scene.motion, bodyOf(scene)), isZh, name: id ? nameOf(id, !ownId(get())) : "", scene, shot: shotFor(get()), size: FRAMES[view.frame], speed: view.speed })
   void copy(text, t("已複製給 AI", "Copied for AI"), t("貼給做動畫的 AI，裡面有動作、設定和可以執行的程式。", "Paste it to the AI that makes the film. It has the motion, the settings, and code that runs."))
 }
 export const share = async () => {
@@ -35,6 +39,7 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
   const group = useApp((s) => s.group)
   const id = useApp((s) => s.id)
   const isOwn = useApp((s) => ownId(s) === null)
+  const row = useApp(ownRow)
   const frame = useApp((s) => s.view.frame)
   const [w, h] = FRAMES[frame]
   const ids = Object.keys(LIBRARY[group]) as MotionName[]
@@ -49,7 +54,7 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
       <div className="flex min-h-0 flex-col">
         <div className="flex items-center gap-2 p-3">
           <a href={`#${group}`} className={cn(buttonVariants({ variant: "outline" }))}><ArrowLeftIcon data-icon="inline-start" />{GROUP[group]}</a>
-          <h2 className="truncate text-sm font-semibold">{id ? nameOf(id, isOwn) : t("自己的動作", "Own motion")}</h2>
+          <h2 className="truncate text-sm font-semibold">{row ? t(`${row.length} 個動作連著播`, `${row.length} motions in a row`) : id ? nameOf(id, isOwn) : t("自己的動作", "Own motion")}</h2>
           {id && (
             <div className="ml-auto flex gap-1">
               <a href={`#${next(-1)}`} aria-label={t("上一個動作", "Previous motion")} className={cn(buttonVariants({ size: "icon", variant: "outline" }))}><ChevronLeftIcon /></a>
@@ -67,7 +72,9 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
         <div className="flex flex-col gap-2">
           <Button size="lg" onClick={copyForAi}><BotIcon data-icon="inline-start" />{t("複製給 AI", "Copy for AI")}</Button>
           <Button variant="outline" onClick={share}><LinkIcon data-icon="inline-start" />{t("複製連結", "Copy link")}</Button>
+          {id && !isOwn && <AddToRow id={id} />}
         </div>
+        {row && <Steps steps={row} />}
         <Settings />
         {canEdit ? (
           <Button variant="outline" className="self-start" onClick={() => goTo({ page: "edit" })}><SlidersHorizontalIcon data-icon="inline-start" />{t("進階：改姿勢、時間和 JSON", "Advanced: poses, times and JSON")}</Button>
@@ -76,6 +83,52 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
         )}
       </aside>
     </main>
+  )
+}
+
+function AddToRow({ id }: { id: MotionName }) {
+  const steps = useApp((s) => s.steps)
+  if (steps.length >= MOST_STEPS) return null
+  return <Button variant="outline" onClick={() => goTo({ page: "wall", steps: [...steps, stepOf(id)] })}><PlusIcon data-icon="inline-start" />{t("後面再接一個動作", "Add a motion after this one")}</Button>
+}
+
+/** The motions of a row: their order, and how long a loop goes on. */
+function Steps({ steps }: { steps: readonly Step[] }) {
+  const group = useApp((s) => s.group)
+  const { starts } = rowOf(steps)
+  const now = useApp((s) => Math.max(0, starts.findLastIndex((start) => start <= s.time + 0.01)))
+  const change = (i: number, step: Step) => setSteps(steps.map((s, n) => (n === i ? step : s)))
+  const swap = (i: number) => setSteps(steps.map((s, n) => (n === i ? steps[i + 1]! : n === i + 1 ? steps[i]! : s)))
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">{t("順序", "Order")}</FieldLegend>
+      <ol className="flex flex-col gap-1">
+        {steps.map((step, i) => {
+          const { id, seconds } = step
+          const name = nameOf(id, false)
+          return (
+            <li key={i} aria-current={i === now || undefined} className="flex flex-wrap items-center gap-1 border p-1 aria-[current]:border-foreground aria-[current]:bg-muted">
+              <button type="button" className="flex h-7 min-w-0 flex-1 items-center gap-2 px-1 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => set({ time: starts[i]! })}>
+                <span className="text-muted-foreground tabular-nums">{i + 1}</span>
+                <span className="truncate">{name}</span>
+              </button>
+              <Button variant="ghost" size="icon-sm" disabled={i === 0} aria-label={t(`${name} 往前`, `${name} earlier`)} onClick={() => swap(i - 1)}><ArrowUpIcon /></Button>
+              <Button variant="ghost" size="icon-sm" disabled={i === steps.length - 1} aria-label={t(`${name} 往後`, `${name} later`)} onClick={() => swap(i)}><ArrowDownIcon /></Button>
+              <Button variant="ghost" size="icon-sm" disabled={steps.length === 1} aria-label={t(`拿掉 ${name}`, `Take out ${name}`)} onClick={() => setSteps(steps.filter((_, n) => n !== i))}><XIcon /></Button>
+              {seconds !== undefined && (
+                <div className="flex w-full items-center gap-1 pl-5 text-xs">
+                  <span className="text-muted-foreground">{t("重複", "Goes on for")}</span>
+                  <Button variant="outline" size="icon-xs" disabled={seconds <= 1} aria-label={t(`${name} 短一秒`, `${name} one second less`)} onClick={() => change(i, stepOf(id, seconds - 1))}><MinusIcon /></Button>
+                  <output className="min-w-8 text-center tabular-nums">{seconds} {t("秒", "s")}</output>
+                  <Button variant="outline" size="icon-xs" disabled={seconds >= MOST_SECONDS} aria-label={t(`${name} 長一秒`, `${name} one second more`)} onClick={() => change(i, stepOf(id, seconds + 1))}><PlusIcon /></Button>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      {steps.length < MOST_STEPS && <a href={`#${group}`} className={cn(buttonVariants({ size: "sm", variant: "outline" }), "self-start")}><PlusIcon data-icon="inline-start" />{t("加動作", "Add a motion")}</a>}
+    </FieldSet>
   )
 }
 
@@ -97,9 +150,8 @@ const AROUND = { back: 180, front: 0, side: -90 }
 function Settings() {
   const scene = useApp((s) => s.scene)
   const view = useApp((s) => s.view)
-  const id = useApp(ownId)
   const { around, above } = scene.camera
-  const best = id ? (ENTRIES[id].around ?? 25) : 25
+  const best = useApp(bestAround)
   const angles = { best: t("建議", "Best"), ...ANGLES }
   const angle = above !== 6 ? "" : around === best ? "best" : ((Object.keys(AROUND) as (keyof typeof AROUND)[]).find((k) => AROUND[k] === around) ?? "")
   const canStand = canStandStill(scene.motion, bodyOf(scene))
