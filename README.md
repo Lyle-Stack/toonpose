@@ -6,11 +6,18 @@
 
 ## 網站
 
-打開就能用：把說明複製給 AI，貼回它寫的 JSON，再拖一拖調整。整個場景都存在連結裡，不會傳到伺服器。手機上可以看、播放和分享。
+255 個動作分成 11 類，用會動的小圖瀏覽。
+
+1. 點一個動作，在場景裡看它：角度、畫面比例、鏡頭、速度、身材和衣服都可以換。
+2. 按「複製給 AI」，貼給做動畫的 AI。裡面有動作、設定，和一段可以直接執行的程式。
+3. 沒有想要的動作，就按「寫新動作」：把說明複製給 AI，再貼回它寫的 JSON。要微調也可以用滑鼠拖關節。
+
+動作和設定都存在連結裡，不會傳到伺服器。手機上可以看、複製和分享，改姿勢要用電腦。
 
 ```sh
 bun install
 bun install --cwd site
+bun run --cwd site gifs   # 產生小圖，約半分鐘，改了動作才要再跑
 bun run dev
 ```
 
@@ -59,7 +66,7 @@ const svg = drawFigure(bones, { body: BODIES.toon, camera: { around: 25, above: 
 | `src/scene.ts` | 讀寫場景的 JSON |
 | `docs` | 使用說明和動作目錄 |
 | `examples` | 範例 |
-| `site` | 網站（React、shadcn/ui） |
+| `site` | 網站（React、shadcn/ui），`gifs.ts` 產生小圖 |
 
 檢查：`bun run test`、`bun run typecheck`。改了動作之後執行 `bun run catalogue` 更新目錄。
 
@@ -79,7 +86,7 @@ toonpose 參考了這些作品的想法，沒有使用它們的程式、模型�
 
 Poses and motions of a cartoon figure, written as JSON. The proportions can be silly, but the joints only bend as far as a person's do.
 
-- **Site:** copy the guide for an AI, paste the JSON it writes, then drag to adjust. The whole scene is in the link and is never sent to a server. Run it with the three commands above.
+- **Site:** browse the motions as small moving pictures, open one to see it in a scene, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. Run it with the four commands above.
 - **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. See the example above, and `examples/` for more.
 - **Motions:** there are 255, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
 - **All fields and ranges:** `aiGuide()`.

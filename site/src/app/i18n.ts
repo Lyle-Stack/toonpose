@@ -1,5 +1,6 @@
 import type { BodyName, GroupName, Handle, LONG, LoopName, OutfitName, Problem, WIDE } from "toonpose"
 import { LIBRARY, LOOPS } from "toonpose"
+import type { FrameName } from "./shot"
 
 /** The first language of the browser decides. There are two. */
 export const isZh = (navigator.languages[0] ?? navigator.language).toLowerCase().startsWith("zh")
@@ -18,6 +19,7 @@ export const GROUP: Names<GroupName> = {
   walks: t("走路跑步", "Walk, run"), jumps: t("跳躍", "Jump"), rolls: t("翻滾空翻", "Roll, flip"), fights: t("武術與打鬥", "Fight"), heroes: t("遊戲與英雄", "Game, hero"), sky: t("天空", "Sky"),
   balls: t("球類", "Ball"), gym: t("健身體操", "Gym"), office: t("辦公室", "Office"), life: t("日常生活", "Daily life"), feelings: t("情緒手勢", "Feelings"),
 }
+export const FRAME: Names<FrameName> = { wide: t("橫式 16:9", "Wide 16:9"), tall: t("直式 9:16", "Tall 9:16"), square: t("方形 1:1", "Square 1:1") }
 export const POSE: Record<string, string> = {
   stand: t("站", "Stand"), wave: t("揮手", "Wave"), point: t("指", "Point"), foldArms: t("抱胸", "Fold arms"), touchNose: t("摸鼻子", "Touch nose"),
   think: t("想", "Think"), cheer: t("歡呼", "Cheer"), sit: t("坐", "Sit"), crouch: t("蹲", "Crouch"), kick: t("踢", "Kick"),

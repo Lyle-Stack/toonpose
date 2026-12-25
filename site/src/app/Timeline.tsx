@@ -1,13 +1,14 @@
 import { useRef } from "react"
-import type { Key, LoopName, Mood } from "toonpose"
+import type { GroupName, Key, LoopName, Mood } from "toonpose"
+import { LIBRARY } from "toonpose"
 import { PauseIcon, PlayIcon, PlusIcon, SkipBackIcon, SkipForwardIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Toggle } from "@/components/ui/toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { LOOP, MOOD, t } from "./i18n"
+import { GROUP, LOOP, MOOD, t } from "./i18n"
 import { addHere } from "./PosePanel"
 import { activeKey, changeKey, edit, get, jumpTo, set, useApp } from "./store"
 
@@ -31,7 +32,7 @@ function IconButton({ label, children, ...props }: React.ComponentProps<typeof B
   )
 }
 
-export function Timeline({ canEdit }: { canEdit: boolean }) {
+export function Timeline() {
   const motion = useApp((s) => s.scene.motion)
   const time = useApp((s) => s.time)
   const key = useApp(activeKey)
@@ -54,13 +55,9 @@ export function Timeline({ canEdit }: { canEdit: boolean }) {
     <div className="flex flex-col gap-3 border-t p-3">
       <div className="flex items-center gap-2">
         <Play />
-        {canEdit && (
-          <>
-            <IconButton label={t("上一個姿勢", "Previous pose")} onClick={() => go(-1)}><SkipBackIcon /></IconButton>
-            <IconButton label={t("下一個姿勢", "Next pose")} onClick={() => go(1)}><SkipForwardIcon /></IconButton>
-            <Button variant="outline" onClick={addHere} disabled={key >= 0}><PlusIcon data-icon="inline-start" />{t("加姿勢", "Add pose")}</Button>
-          </>
-        )}
+        <IconButton label={t("上一個姿勢", "Previous pose")} onClick={() => go(-1)}><SkipBackIcon /></IconButton>
+        <IconButton label={t("下一個姿勢", "Next pose")} onClick={() => go(1)}><SkipForwardIcon /></IconButton>
+        <Button variant="outline" onClick={addHere} disabled={key >= 0}><PlusIcon data-icon="inline-start" />{t("加姿勢", "Add pose")}</Button>
         <output className="ml-auto text-xs text-muted-foreground tabular-nums">{now.toFixed(2)} / {seconds.toFixed(2)} {t("秒", "s")}</output>
       </div>
       <div className="px-2">
@@ -83,10 +80,10 @@ export function Timeline({ canEdit }: { canEdit: boolean }) {
           <div className="absolute inset-x-0 top-5 h-5 bg-muted" />
           {keys.map((k, i) => <Segment key={i} from={k} i={i} keys={keys} seconds={seconds} isLoop={!!motion.loop} />)}
           <div className="pointer-events-none absolute top-4 h-7 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: percent(now / seconds) }} />
-          {keys.map((k, i) => <Marker key={i} k={k} i={i} isActive={i === key} canEdit={canEdit} at={at} />)}
+          {keys.map((k, i) => <Marker key={i} k={k} i={i} isActive={i === key} at={at} />)}
         </div>
       </div>
-      {canEdit && <KeyFields index={key} />}
+      <KeyFields index={key} />
     </div>
   )
 }
@@ -109,7 +106,7 @@ function Segment({ from: k, i, keys, seconds, isLoop }: { from: Key; i: number; 
   )
 }
 
-function Marker({ k, i, isActive, canEdit, at }: { k: Key; i: number; isActive: boolean; canEdit: boolean; at: (e: React.PointerEvent) => number }) {
+function Marker({ k, i, isActive, at }: { k: Key; i: number; isActive: boolean; at: (e: React.PointerEvent) => number }) {
   const from = useRef<{ x: number; isMoving: boolean } | null>(null)
   const { seconds } = get().scene.motion
   const move = (to: number) => {
@@ -129,7 +126,7 @@ function Marker({ k, i, isActive, canEdit, at }: { k: Key; i: number; isActive: 
       onPointerDown={(e) => {
         e.stopPropagation()
         jumpTo(i)
-        if (!canEdit || i === 0) return
+        if (i === 0) return
         from.current = { isMoving: false, x: e.clientX }
         e.currentTarget.setPointerCapture(e.pointerId)
       }}
@@ -145,7 +142,7 @@ function Marker({ k, i, isActive, canEdit, at }: { k: Key; i: number; isActive: 
         const way = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key]
         if (!way) return
         e.preventDefault()
-        if (canEdit && i > 0) move(k.at + way)
+        if (i > 0) move(k.at + way)
       }}
     />
   )
@@ -168,12 +165,16 @@ function Seconds({ label, value, min, max, disabled, onChange }: { label: string
     </Field>
   )
 }
-function Pick<K extends string>({ label, value, names, onChange }: { label: string; value: K; names: Record<K, string>; onChange: (v: K) => void }) {
+const LOOP_GROUPS = (Object.keys(LIBRARY) as GroupName[]).map((group) => ({ ids: Object.keys(LIBRARY[group]).filter((id): id is LoopName => id in LOOP), label: GROUP[group] })).filter(({ ids }) => ids.length > 0)
+function Pick<K extends string>({ label, value, names, groups = [], onChange }: { label: string; value: K; names: Record<K, string>; groups?: readonly { label: string; ids: readonly K[] }[]; onChange: (v: K) => void }) {
+  const grouped = new Set(groups.flatMap(({ ids }) => ids))
+  const item = (id: K) => <SelectItem key={id} value={id}>{names[id]}</SelectItem>
   return (
     <Select items={names} value={value} onValueChange={(v) => onChange(v as K)}>
       <SelectTrigger size="sm" aria-label={label}><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectGroup>{(Object.entries(names) as [K, string][]).map(([k, name]) => <SelectItem key={k} value={k}>{name}</SelectItem>)}</SelectGroup>
+        <SelectGroup>{(Object.keys(names) as K[]).filter((id) => !grouped.has(id)).map(item)}</SelectGroup>
+        {groups.map((group) => <SelectGroup key={group.label}><SelectLabel>{group.label}</SelectLabel>{group.ids.map(item)}</SelectGroup>)}
       </SelectContent>
     </Select>
   )
@@ -205,7 +206,7 @@ function KeyFields({ index }: { index: number }) {
     <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-2" data-key-fields>
       {!motion.loop && <Seconds label={t("花幾秒到這裡", "Seconds to get here")} value={before?.pass ? r2(key.at - before.at) : key.over ?? 0} min={0} max={before ? r2(key.at - before.at) : 0} disabled={!before || before.pass} onChange={(over) => changeKey(index, { over }, "over")} />}
       <Pick label={t("表情", "Mood")} value={key.mood ?? "calm"} names={MOOD} onChange={(mood) => changeKey(index, { mood: mood as Mood }, "mood")} />
-      {!motion.loop && <Pick label={t("到了之後", "And then")} value={key.loop ? (typeof key.loop === "string" ? key.loop : "own") : "none"} names={loops as Record<string, string>} onChange={(v) => v !== "own" && changeKey(index, { loop: v === "none" ? undefined : (v as LoopName) }, "loop")} />}
+      {!motion.loop && <Pick label={t("到了之後", "And then")} value={key.loop ? (typeof key.loop === "string" ? key.loop : "own") : "none"} names={loops as Record<string, string>} groups={LOOP_GROUPS} onChange={(v) => v !== "own" && changeKey(index, { loop: v === "none" ? undefined : (v as LoopName) }, "loop")} />}
       {!motion.loop && index > 0 && index < keys.length - 1 && <Toggle size="sm" variant="outline" pressed={!!key.pass} onPressedChange={(pass) => changeKey(index, { pass: pass || undefined }, "pass")}>{t("不停頓", "No stop")}</Toggle>}
       <Button variant="outline" size="sm" onClick={remove} disabled={keys.length < (motion.loop ? 3 : 2)}><Trash2Icon data-icon="inline-start" />{t("刪掉", "Delete")}</Button>
       <span className="ml-auto">{total}</span>

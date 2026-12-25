@@ -1,9 +1,28 @@
 import { useSyncExternalStore } from "react"
-import type { Key, Pose, Scene } from "toonpose"
-import { MOTIONS } from "toonpose"
+import type { GroupName, Key, MotionName, Pose, Scene } from "toonpose"
+import { LIBRARY, MOTIONS } from "toonpose"
+import type { FrameName } from "./shot"
+
+export type Page = "wall" | "scene" | "edit"
+export const SPEEDS = [1, 0.5, 0.25] as const
+/** How it is looked at. None of this is in the JSON of the scene. */
+export interface View {
+  frame: FrameName
+  /** The camera stands still while the figure goes past it. */
+  isStill: boolean
+  speed: (typeof SPEEDS)[number]
+}
+export interface Entry { name: readonly [string, string]; moment: number; around?: number; motion: Scene["motion"] }
+export const ENTRIES = Object.assign({}, ...Object.values(LIBRARY)) as Record<MotionName, Entry>
+export const GROUP_OF = Object.fromEntries(Object.entries(LIBRARY).flatMap(([group, all]) => Object.keys(all).map((id) => [id, group]))) as Record<MotionName, GroupName>
 
 export type Part = "head" | "torso" | "left" | "right" | "leftLeg" | "rightLeg" | "whole" | "wings"
-interface State {
+export interface State {
+  page: Page
+  group: GroupName
+  /** The motion it began with. `null` when it came in a link or as JSON. */
+  id: MotionName | null
+  view: View
   scene: Scene
   /** Seconds. A loop goes on over the end of its round. */
   time: number
@@ -15,11 +34,15 @@ interface State {
 
 let state: State = {
   future: [],
+  group: "walks",
+  id: "walk",
   isPlaying: true,
+  page: "wall",
   part: "left",
   past: [],
-  scene: { body: { from: "toon" }, camera: { above: 6, around: 25 }, motion: MOTIONS.walkInAndWave, outfit: "sport" },
+  scene: { body: { from: "toon" }, camera: { above: 6, around: ENTRIES.walk.around ?? 25 }, motion: MOTIONS.walk, outfit: "tee" },
   time: 0,
+  view: { frame: "wide", isStill: false, speed: 1 },
 }
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
@@ -45,6 +68,10 @@ export function edit(change: Partial<Scene>, tag: string, more: Partial<State> =
 }
 /** Where the camera is does not count as a step. */
 export const look = (camera: Partial<Scene["camera"]>) => set({ scene: { ...state.scene, camera: { ...state.scene.camera, ...camera } } })
+
+export const setView = (view: Partial<View>, more: Partial<State> = {}) => set({ ...more, view: { ...state.view, ...view } })
+/** It is still the one from the wall, or `null` when something in it was changed. */
+export const ownId = ({ id, scene }: State) => (id && scene.motion === MOTIONS[id] ? id : null)
 
 export function undo(way: "past" | "future") {
   const other = way === "past" ? "future" : "past"

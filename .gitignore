@@ -11,3 +11,5 @@ local
 .claude
 .agents
 skills-lock.json
+# Drawn from the motions by `bun run gifs`.
+site/public/gif

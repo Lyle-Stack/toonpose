@@ -9,7 +9,8 @@
     "noUnusedLocals": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "toonpose": ["./src/index.ts"] }
   },
-  "include": ["src", "examples", "docs"]
+  "include": ["src", "examples", "docs", "site/src/app/*.test.ts"]
 }

@@ -3,7 +3,7 @@
 給寫程式的人和 AI agent。toonpose 是一個 TypeScript 套件：給它一個動作和一個時間，它回傳那一瞬間的 SVG 字串。沒有其他相依套件。
 
 1. 在[動作目錄](motions.md)找動作，255 個都有中英文名稱。
-2. 沒看過就先畫出分解圖：`bun examples/strip.ts backflip`。
+2. 沒看過就先畫出分解圖：`bun examples/strip.ts backflip`。人可以在網站上看，選好後按「複製給 AI」，會得到同樣設定的程式。
 3. 照下面的範例接進自己的程式。目錄沒有的動作，照[自己寫動作](#自己寫動作)用 JSON 寫。
 
 ## 安裝

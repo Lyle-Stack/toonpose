@@ -1,0 +1,133 @@
+import { useEffect } from "react"
+import type { GroupName, MotionName, Scene } from "toonpose"
+import { LIBRARY, MOTIONS, readScene } from "toonpose"
+import { FRAMES, type FrameName } from "./shot"
+import type { State } from "./store"
+import { ENTRIES, GROUP_OF, SPEEDS, get, ownId, set, useApp } from "./store"
+
+// All of it is in the part of the address after #, which a browser does not send to the server:
+//   #jumps                          a kind of motion on the wall
+//   #backflip?body=real&frame=tall  a motion that comes with it
+//   #<the packed scene>?edit        one that was changed, or written by an AI
+const MOST = 400_000
+
+async function pack(scene: Scene): Promise<string> {
+  const packed = new Blob([JSON.stringify(scene)]).stream().pipeThrough(new CompressionStream("deflate-raw"))
+  const bytes = new Uint8Array(await new Response(packed).arrayBuffer())
+  let text = ""
+  for (const b of bytes) text += String.fromCharCode(b)
+  return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")
+}
+/** `null` when it is not one of ours. What is in it is checked like anything that is pasted. */
+async function unpack(packed: string): Promise<Scene | null> {
+  try {
+    const bytes = Uint8Array.from(atob(packed.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0))
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")).pipeThrough(new TextDecoderStream()).getReader()
+    let text = ""
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      text += value
+      // A few letters can unpack to very much.
+      if (text.length > MOST) {
+        void reader.cancel()
+        return null
+      }
+    }
+    return readScene(text).scene
+  } catch {
+    return null
+  }
+}
+
+export async function toHash(state: State): Promise<string> {
+  const { group, page, scene, view } = state
+  if (page === "wall") return `#${group}`
+  const more = new URLSearchParams()
+  if (page === "edit") more.set("edit", "1")
+  if (view.frame !== "wide") more.set("frame", view.frame)
+  if (view.isStill) more.set("still", "1")
+  if (view.speed !== 1) more.set("speed", String(view.speed))
+  const id = ownId(state)
+  const isPlain = id && Object.keys(scene.body).every((k) => k === "from" || Object.keys(scene.body[k as "long"] ?? {}).length === 0)
+  if (isPlain) {
+    const { camera } = scene
+    if (scene.body.from !== "toon") more.set("body", scene.body.from)
+    if (scene.outfit !== "tee") more.set("outfit", scene.outfit)
+    if (camera.around !== (ENTRIES[id].around ?? 25)) more.set("around", String(camera.around))
+    if (camera.above !== 6) more.set("above", String(camera.above))
+    if (scene.props === false) more.set("props", "0")
+  }
+  return `#${isPlain ? id : await pack(scene)}${more.size ? `?${more}` : ""}`
+}
+
+const has = <T extends object>(all: T, key: string): key is Extract<keyof T, string> => Object.hasOwn(all, key)
+
+async function open(hash: string) {
+  const [what = "", query = ""] = hash.replace(/^#/, "").split("?")
+  if (!what || has(LIBRARY, what)) return set({ group: (what || get().group) as GroupName, page: "wall" })
+  const more = new URLSearchParams(query)
+  const now = get()
+  // A card says only the name: the body, the clothes and the picture stay as they are. With settings it is all as the link says.
+  const base = query ? { ...now, scene: { ...now.scene, body: { from: "toon" as const }, outfit: "tee" as const }, view: { frame: "wide", isStill: false, speed: 1 } as State["view"] } : now
+  let scene: Scene | null
+  let id: MotionName | null = null
+  if (has(MOTIONS, what)) {
+    id = what
+    const number = (key: string, or: number) => (more.has(key) ? Number(more.get(key)) : or)
+    const said = {
+      body: more.has("body") ? { from: more.get("body") } : base.scene.body,
+      camera: { above: number("above", 6), around: number("around", ENTRIES[id].around ?? 25) },
+      motion: { keys: [{ at: 0 }], seconds: 1 },
+      outfit: more.get("outfit") ?? base.scene.outfit,
+      ...(more.get("props") === "0" && { props: false }),
+    }
+    const read = readScene(JSON.stringify(said)).scene
+    scene = read && { ...read, motion: MOTIONS[id] }
+  } else scene = await unpack(what)
+  // While it was unpacked somebody can have gone on.
+  if (location.hash !== hash) return
+  if (!scene) return set({ page: "wall" })
+  const frame = more.get("frame") ?? base.view.frame
+  const speed = more.has("speed") ? Number(more.get("speed")) : base.view.speed
+  set({
+    future: [],
+    group: id ? GROUP_OF[id] : now.group,
+    id,
+    isPlaying: true,
+    page: more.has("edit") ? "edit" : "scene",
+    past: [],
+    scene,
+    time: 0,
+    view: { frame: has(FRAMES, frame) ? (frame as FrameName) : "wide", isStill: more.has("still") || base.view.isStill, speed: SPEEDS.find((s) => s === speed) ?? 1 },
+  })
+}
+
+/** Goes to another page, so that the browser can go back from it. */
+export async function goTo(change: Partial<State>) {
+  set(change)
+  const hash = await toHash(get())
+  if (hash !== location.hash) history.pushState(null, "", hash)
+}
+
+/** The address always says what is on the page, so reloading keeps it, and going back works. */
+export function useAddress() {
+  const { scene, view, page, group, id } = useApp((s) => s)
+  useEffect(() => {
+    // The browser would do it before the other page is there. The wall goes to where it was by itself.
+    history.scrollRestoration = "manual"
+    const read = () => void open(location.hash)
+    read()
+    window.addEventListener("hashchange", read)
+    return () => window.removeEventListener("hashchange", read)
+  }, [])
+  useEffect(() => {
+    if (page === "wall") return
+    const wait = setTimeout(async () => {
+      const hash = await toHash(get())
+      const now = get()
+      if (now.scene === scene && now.view === view && now.page === page && hash !== location.hash) history.replaceState(null, "", hash)
+    }, 500)
+    return () => clearTimeout(wait)
+  }, [scene, view, page, group, id])
+}
