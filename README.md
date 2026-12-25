@@ -6,6 +6,8 @@
 
 ## 網站
 
+**<https://lyle-stack.github.io/toonpose/>**
+
 255 個動作分成 11 類，用會動的小圖瀏覽。
 
 1. 點一個動作，在場景裡看它：角度、畫面比例、鏡頭、速度、身材和衣服都可以換。
@@ -14,6 +16,8 @@
 4. 沒有想要的動作，就按「寫新動作」：把說明複製給 AI，再貼回它寫的 JSON。要微調也可以用滑鼠拖關節。
 
 動作和設定都存在連結裡，不會傳到伺服器。手機上可以看、複製和分享，改姿勢要用電腦。
+
+在自己的電腦上執行：
 
 ```sh
 bun install
@@ -87,7 +91,7 @@ toonpose 參考了這些作品的想法，沒有使用它們的程式、模型�
 
 Poses and motions of a cartoon figure, written as JSON. The proportions can be silly, but the joints only bend as far as a person's do.
 
-- **Site:** browse the motions as small moving pictures, open one to see it in a scene, or put several in a row with ＋, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. Run it with the four commands above.
+- **[Site](https://lyle-stack.github.io/toonpose/):** browse the motions as small moving pictures, open one to see it in a scene, or put several in a row with ＋, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. To run it yourself, use the four commands above.
 - **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. `chain` makes one motion out of several. See the example above, and `examples/` for more.
 - **Motions:** there are 255, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
 - **All fields and ranges:** `aiGuide()`.
