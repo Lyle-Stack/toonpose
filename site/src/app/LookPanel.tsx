@@ -35,11 +35,11 @@ export function LookPanel() {
     </FieldGroup>
   )
 }
-export function Outfits({ outfit }: { outfit: OutfitName }) {
+export function Outfits({ outfit, label = t("衣服", "Clothes"), onChange = (o) => edit({ outfit: o }, "outfit") }: { outfit: OutfitName; label?: string; onChange?: (outfit: OutfitName) => void }) {
   return (
     <FieldSet>
-      <FieldLegend variant="label">{t("衣服", "Clothes")}</FieldLegend>
-      <Choice<OutfitName> label={t("衣服", "Clothes")} value={outfit} names={OUTFIT} onChange={(o) => edit({ outfit: o }, "outfit")} />
+      <FieldLegend variant="label">{label}</FieldLegend>
+      <Choice<OutfitName> label={label} value={outfit} names={OUTFIT} onChange={onChange} />
     </FieldSet>
   )
 }

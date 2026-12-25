@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { ArrowLeftIcon, LinkIcon, PenLineIcon, Redo2Icon, Undo2Icon } from "lucide-react"
+import { MOTIONS } from "toonpose"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -12,7 +13,7 @@ import { Timeline } from "@/app/Timeline"
 import { Wall } from "@/app/Wall"
 import { goTo, useAddress } from "@/app/address"
 import { t } from "@/app/i18n"
-import { activeKey, edit, get, look, set, undo, useApp } from "@/app/store"
+import { ENTRIES, activeKey, edit, get, look, set, undo, useApp } from "@/app/store"
 
 // Fingers cannot hold a joint well, and three columns do not fit.
 const wide = window.matchMedia("(min-width: 1024px)")
@@ -37,6 +38,12 @@ function useKeys() {
   }, [])
 }
 
+/** What is for two cannot be changed by hand, so then it begins with a walk. */
+function write() {
+  const { group, pair, scene } = get()
+  void goTo({ page: "edit", ...(pair && { group: group === "pairs" ? "walks" : group, id: "walk", pair: null, scene: { ...scene, camera: { above: 6, around: ENTRIES.walk.around ?? 25 }, motion: MOTIONS.walk }, time: 0 }) })
+}
+
 export default function App() {
   const isWide = useIsWide()
   const page = useApp((s) => s.page)
@@ -45,7 +52,7 @@ export default function App() {
   if (page === "wall")
     return (
       <>
-        <Header>{isWide && <Button variant="outline" onClick={() => goTo({ page: "edit" })}><PenLineIcon data-icon="inline-start" />{t("寫新動作、貼上 JSON", "Write a new one, paste JSON")}</Button>}</Header>
+        <Header>{isWide && <Button variant="outline" onClick={write}><PenLineIcon data-icon="inline-start" />{t("寫新動作、貼上 JSON", "Write a new one, paste JSON")}</Button>}</Header>
         <Wall />
       </>
     )

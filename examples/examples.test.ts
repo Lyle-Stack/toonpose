@@ -10,6 +10,7 @@ import { green, photos, robot, tall } from "./own-look";
 import { JSON_TEXT, ownMotion } from "./own-motion";
 import { picture } from "./picture";
 import { strip } from "./strip";
+import { twoAt } from "./two";
 import { walkAcross } from "./walk-across";
 
 const body = BODIES.toon;
@@ -25,6 +26,7 @@ test("the pictures are whole", () => {
   for (const svg of [picture("backflip"), picture("typing"), strip("walk"), strip("jumpShot"), walkAcross(0), walkAcross(6)]) isFine(svg);
   isFine(pictureAt(MOTIONS.wave, 1, { body: tall, outfit: green }));
   isFine(pictureAt(MOTIONS.dance, 0.4, { head: robot }));
+  for (const svg of [twoAt("handshake", 1.2), twoAt("piggyback", 5), twoAt("tugOfWar", 0.3)]) isFine(svg);
   expect(pictureAt(MOTIONS.wave, 1, { camera: { above: 6, around: 0 }, head: photos })).toContain('href="front.png"');
   expect(pictureAt(MOTIONS.sitDown, 2, { withProps: false }).length).toBeLessThan(pictureAt(MOTIONS.sitDown, 2).length);
 });

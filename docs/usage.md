@@ -2,7 +2,7 @@
 
 給寫程式的人和 AI agent。toonpose 是一個 TypeScript 套件：給它一個動作和一個時間，它回傳那一瞬間的 SVG 字串。沒有其他相依套件。
 
-1. 在[動作目錄](motions.md)找動作，255 個都有中英文名稱。
+1. 在[動作目錄](motions.md)找動作，255 個單人和 40 個雙人的都有中英文名稱。
 2. 沒看過就先畫出分解圖：`bun examples/strip.ts backflip`。人可以在網站上看，選好後按「複製給 AI」，會得到同樣設定的程式。
 3. 照下面的範例接進自己的程式。目錄沒有的動作，照[自己寫動作](#自己寫動作)用 JSON 寫。
 
@@ -50,6 +50,7 @@ const svg = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.tee, 
 | 鏡頭不動，人物走過畫面 | [`walk-across.ts`](../examples/walk-across.ts) |
 | 改現成的動作：邊走邊揮手、放慢、換表情 | [`change.ts`](../examples/change.ts) |
 | 把幾個動作接成一段 | [`chain.ts`](../examples/chain.ts) |
+| 兩個人一起做的動作 | [`two.ts`](../examples/two.ts) |
 | 用 JSON 寫自己的動作，並檢查錯誤 | [`own-motion.ts`](../examples/own-motion.ts) |
 | 換身材、衣服顏色、自己的頭 | [`own-look.ts`](../examples/own-look.ts) |
 
@@ -97,6 +98,30 @@ const { motion, starts } = chain([
 - 只呼叫一次並留著結果，不要每一格都重新接。
 
 在網站上按動作右上角的 ＋ 可以先試接，再按「複製給 AI」拿到同一段程式。
+
+## 兩個人
+
+```ts
+import { BODIES, OUTFITS, PAIRS, drawFigures, followPair, pairAt, viewOf } from "toonpose";
+
+const pair = PAIRS.handshake;
+const bodies = [BODIES.toon, BODIES.toon] as const;
+const outfits = [OUTFITS.tee, OUTFITS.jacket];
+const camera = { around: 0, above: 6 };
+
+const people = pairAt(pair, bodies, time).map(({ bones, mood, blink, props }, i) => ({ body: bodies[i], bones, mood, blink, props, outfit: outfits[i] }));
+const eye = followPair(pair, bodies, time);
+const [x, y] = viewOf(camera).dot([-eye[0], 0, -eye[2]]);
+const svg = `<g transform="translate(${x} ${y})">${drawFigures(people, camera)}</g>`;
+```
+
+- 兩個人要一次畫完。分開畫的話，誰的手在誰前面會錯。
+- `pairAt` 給的位置已經是兩個人在空間裡的位置，不用再加 `travel`。鏡頭看著 `followPair`，畫面範圍用 `framePair`。
+- 第一個人在左邊，臉朝右。`camera.around` 是 0 時，從旁邊看到兩個人面對面。
+- 兩個人要用同一種身材，衣服可以不同。身材不同時手可能碰不到對方。
+- 秒數和循環看 `pair.a.seconds` 和 `pair.a.loop`，兩個人一樣長。
+- `PAIR_LIBRARY.種類.名稱` 有 `name`、`moment` 和 `around`。
+- 雙人動作還不能用 `chain()` 接起來，也不能寫在 `readScene()` 的 JSON 裡。要改現成的，看 [`src/pairs/`](../src/pairs) 怎麼寫。
 
 ## 自己寫動作
 

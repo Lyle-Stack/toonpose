@@ -4,10 +4,11 @@ import { spawn } from "node:child_process"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { availableParallelism } from "node:os"
 import { fileURLToPath } from "node:url"
-import { BODIES, LIBRARY, OUTFITS, drawFigure, propsAt, sample, travel, viewOf } from "toonpose"
-import type { Motion } from "toonpose"
+import { BODIES, LIBRARY, OUTFITS, PAIR_LIBRARY, drawFigure, propsAt, sample, travel, viewOf } from "toonpose"
+import type { Camera, Motion, Pair } from "toonpose"
 import sharp from "sharp"
-import { groundDots, isGoing, shotOf } from "./src/app/shot"
+import { groundDots, isGoing, isPairGoing, shotOf, shotOfPair } from "./src/app/shot"
+import { drawTwo } from "./src/app/two"
 
 const OUT = new URL("./public/gif/", import.meta.url)
 const SIZE = 200
@@ -27,26 +28,40 @@ function picture(motion: Motion, around: number, time: number): string {
   const [at, cam] = [travel(motion, body, time), eye(time)]
   const [x, y] = viewOf(camera).dot([at[0] - cam[0], 0, at[2] - cam[2]])
   const figure = drawFigure(bones, { blink, body, camera, mood, outfit: OUTFITS.tee, props: propsAt(motion, body, time) })
-  // The dots have to be where they were after one round, or they jump.
   const [gx, , gz] = travel(motion, body, motion.seconds)
-  const round = Math.hypot(gx, gz)
-  const gap = motion.loop ? round / Math.max(1, Math.round(round / 90)) : 90
-  const dots = isGoing(motion, body) && gap > 45 ? `<path d="${groundDots([cam[0], cam[2]], box[2], camera, gap)}" stroke="#b9b9bd" stroke-width="6" stroke-linecap="round"/>` : ""
+  const dots = isGoing(motion, body) ? dotsOf(cam, box[2], camera, motion.loop && Math.hypot(gx, gz)) : ""
   const shadow = `<ellipse cy="2" rx="${body.shoulders * 1.9}" ry="${body.shoulders * 0.23}" opacity=".1"/>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="${box.join(" ")}">${dots}<g transform="translate(${x} ${y})">${shadow}${figure}</g></svg>`
+  return svgOf(box, `${dots}<g transform="translate(${x} ${y})">${shadow}${figure}</g>`)
+}
+function pictureOfTwo(pair: Pair, around: number, time: number): string {
+  const camera = { above: 6, around }
+  const { box, eye } = shotOfPair(pair, body, camera, { aspect: 1 })
+  const [from, to] = [eye(0), eye(pair.a.seconds)]
+  const dots = isPairGoing(pair, body) ? dotsOf(eye(time), box[2], camera, pair.a.loop && Math.hypot(to[0] - from[0], to[2] - from[2])) : ""
+  return svgOf(box, dots + drawTwo(pair, time, { body, camera, eye: eye(time), outfits: ["tee", "jacket"] }))
+}
+const svgOf = (box: readonly number[], inside: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="${box.join(" ")}">${inside}</svg>`
+/** They have to be where they were after one round of a loop, or they jump. */
+function dotsOf(cam: readonly [number, number, number], wide: number, camera: Camera, round: number | false | undefined): string {
+  const gap = round ? round / Math.max(1, Math.round(round / 90)) : 90
+  return gap > 45 ? `<path d="${groundDots([cam[0], cam[2]], wide, camera, gap)}" stroke="#b9b9bd" stroke-width="6" stroke-linecap="round"/>` : ""
 }
 
-async function gif({ around = 25, motion }: { around?: number; motion: Motion }) {
+type Shown = { around?: number } & ({ motion: Motion } | { pair: Pair })
+async function gif(shown: Shown) {
+  const isTwo = "pair" in shown
+  const motion = isTwo ? shown.pair.a : shown.motion
+  const draw = (time: number) => (isTwo ? pictureOfTwo(shown.pair, shown.around ?? 0, time) : picture(shown.motion, shown.around ?? 25, time))
   const count = Math.max(2, Math.round(motion.seconds * FPS))
   const step = motion.seconds / count
   // Stairs and a ladder have nothing below them at the start, so a loop is shown when it is on its way.
   const times = Array.from({ length: motion.loop ? count : count + 1 }, (_, i) => (motion.loop ? UNDER_WAY * motion.seconds + i * step : Math.min(i * step, motion.seconds)))
-  const frames = await Promise.all(times.map((time) => sharp(Buffer.from(picture(motion, around, time))).flatten({ background: BACK }).png({ compressionLevel: 1 }).toBuffer()))
+  const frames = await Promise.all(times.map((time) => sharp(Buffer.from(draw(time))).flatten({ background: BACK }).png({ compressionLevel: 1 }).toBuffer()))
   const delay = times.map((_, i) => (!motion.loop && i === times.length - 1 ? REST : Math.round(step * 1000)))
   return sharp(frames, { join: { animated: true } }).gif({ colours: 32, delay, dither: 0, loop: 0 }).toBuffer()
 }
 
-const entries = Object.values(LIBRARY).flatMap((group) => Object.entries(group as Record<string, { around?: number; motion: Motion }>))
+const entries = [...Object.values(LIBRARY), ...Object.values(PAIR_LIBRARY)].flatMap((group) => Object.entries(group as Record<string, Shown>))
 const [share, of] = process.argv.slice(2).map(Number)
 if (share !== undefined && of) {
   for (const [i, [id, entry]] of entries.entries()) if (i % of === share) writeFileSync(new URL(`${id}.gif`, OUT), await gif(entry))

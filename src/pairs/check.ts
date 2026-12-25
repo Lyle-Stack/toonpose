@@ -11,10 +11,10 @@ import { HAND } from "../core/solve";
 import { drawFigures } from "../draw/figure";
 import { framePair } from "../draw/frame";
 import { OUTFITS } from "../draw/outfit";
-import { PAIRS } from ".";
+import { PAIR_LIBRARY } from ".";
 import type { PairEntry } from "./entry";
 
-const bodies = Object.entries({ real: BODIES.real, toon: BODIES.toon });
+const bodies = Object.entries(BODIES);
 const SIDES = ["left", "right"] as const;
 const tipOf = ({ bones }: Person, side: "left" | "right", body: Body) => {
   const { points, fingers, shape } = bones[side];
@@ -32,8 +32,8 @@ function goalOf({ hold }: Arm, people: readonly Person[], i: number, body: Body,
 }
 
 /** What everything with two has to do. One file for each group, so that they are tested side by side. */
-export function checkPairs(group: keyof typeof PAIRS) {
-  describe.each(Object.entries(PAIRS[group] as Record<string, PairEntry>))("%s", (name, { pair, moment, around = 0 }) => {
+export function checkPairs(group: keyof typeof PAIR_LIBRARY) {
+  describe.each(Object.entries(PAIR_LIBRARY[group] as Record<string, PairEntry>))("%s", (name, { pair, moment, around = 0 }) => {
     const motions = [pair.a, pair.b] as const;
     const { seconds, loop } = pair.a;
     test("is as long for both, and easy to read", () => {

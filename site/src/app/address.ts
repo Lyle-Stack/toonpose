@@ -1,6 +1,6 @@
 import { useEffect } from "react"
-import type { GroupName, MotionName, Scene } from "toonpose"
-import { LIBRARY, MOTIONS, readScene } from "toonpose"
+import type { MotionName, OutfitName, PairName, Scene } from "toonpose"
+import { LIBRARY, MOTIONS, OUTFITS, PAIRS, readScene } from "toonpose"
 import { FRAMES, type FrameName } from "./shot"
 import { readRow, rowOf, writeRow } from "./row"
 import type { State } from "./store"
@@ -11,6 +11,7 @@ const has = <T extends object>(all: T, key: string): key is Extract<keyof T, str
 // All of it is in the part of the address after #, which a browser does not send to the server:
 //   #jumps                          a kind of motion on the wall
 //   #backflip?body=real&frame=tall  a motion that comes with it
+//   #handshake?outfit2=sport        one for two people
 //   #walk*3,backflip,wave           several in a row, a loop with its seconds
 //   #<the packed scene>?edit        one that was changed, or written by an AI
 const MOST = 400_000
@@ -45,7 +46,7 @@ async function unpack(packed: string): Promise<Scene | null> {
 }
 
 export async function toHash(state: State): Promise<string> {
-  const { group, page, scene, view } = state
+  const { group, outfit2, page, pair, scene, view } = state
   if (page === "wall") return `#${group}`
   const more = new URLSearchParams()
   if (page === "edit") more.set("edit", "1")
@@ -53,12 +54,13 @@ export async function toHash(state: State): Promise<string> {
   if (view.isStill) more.set("still", "1")
   if (view.speed !== 1) more.set("speed", String(view.speed))
   const row = ownRow(state)
-  const name = row ? writeRow(row) : ownId(state)
+  const name = pair ?? (row ? writeRow(row) : ownId(state))
   const isPlain = name && Object.keys(scene.body).every((k) => k === "from" || Object.keys(scene.body[k as "long"] ?? {}).length === 0)
   if (isPlain) {
     const { camera } = scene
     if (scene.body.from !== "toon") more.set("body", scene.body.from)
     if (scene.outfit !== "tee") more.set("outfit", scene.outfit)
+    if (pair && outfit2 !== "jacket") more.set("outfit2", outfit2)
     if (camera.around !== bestAround(state)) more.set("around", String(camera.around))
     if (camera.above !== 6) more.set("above", String(camera.above))
     if (scene.props === false) more.set("props", "0")
@@ -68,13 +70,14 @@ export async function toHash(state: State): Promise<string> {
 
 async function open(hash: string) {
   const [what = "", query = ""] = hash.replace(/^#/, "").split("?")
-  if (!what || has(LIBRARY, what)) return set({ group: (what || get().group) as GroupName, page: "wall" })
+  if (!what || what === "pairs" || has(LIBRARY, what)) return set({ group: (what || get().group) as State["group"], page: "wall" })
   const more = new URLSearchParams(query)
   const now = get()
   // A card says only the name: the body, the clothes and the picture stay as they are. With settings it is all as the link says.
-  const base = query ? { ...now, scene: { ...now.scene, body: { from: "toon" as const }, outfit: "tee" as const }, view: { frame: "wide", isStill: false, speed: 1 } as State["view"] } : now
+  const base = query ? { ...now, scene: { ...now.scene, body: { from: "toon" as const }, outfit: "tee" as const }, outfit2: "jacket" as const, view: { frame: "wide", isStill: false, speed: 1 } as State["view"] } : now
   let scene: Scene | null
   let id: MotionName | null = null
+  const pair: PairName | null = has(PAIRS, what) ? what : null
   let { steps } = now
   // A packed scene has neither of these letters.
   const isRow = /[,*]/.test(what)
@@ -84,13 +87,14 @@ async function open(hash: string) {
     // Going back to it does not have to work it out again.
     if (writeRow(steps) !== writeRow(written)) steps = written
   }
-  if (isRow || has(MOTIONS, what)) {
-    if (!isRow) id = what as MotionName
-    const motion: Scene["motion"] = id ? MOTIONS[id] : rowOf(steps).motion
-    const best = bestAround({ ...now, id, scene: { ...now.scene, motion }, steps })
+  if (isRow || pair || has(MOTIONS, what)) {
+    if (!isRow && !pair) id = what as MotionName
+    const motion: Scene["motion"] = pair ? PAIRS[pair].a : id ? MOTIONS[id] : rowOf(steps).motion
+    const best = bestAround({ ...now, id, pair, scene: { ...now.scene, motion }, steps })
     const number = (key: string, or: number) => (more.has(key) ? Number(more.get(key)) : or)
     const said = {
-      body: more.has("body") ? { from: more.get("body") } : base.scene.body,
+      // Sizes somebody made for one do not fit the hands of two.
+      body: more.has("body") ? { from: more.get("body") } : pair ? { from: base.scene.body.from } : base.scene.body,
       camera: { above: number("above", 6), around: number("around", best) },
       motion: { keys: [{ at: 0 }], seconds: 1 },
       outfit: more.get("outfit") ?? base.scene.outfit,
@@ -104,12 +108,15 @@ async function open(hash: string) {
   if (!scene) return set({ page: "wall" })
   const frame = more.get("frame") ?? base.view.frame
   const speed = more.has("speed") ? Number(more.get("speed")) : base.view.speed
+  const outfit2 = more.get("outfit2") ?? base.outfit2
   set({
     future: [],
-    group: id ? GROUP_OF[id] : now.group,
+    group: pair ? "pairs" : id ? GROUP_OF[id] : now.group,
     id,
     isPlaying: true,
-    page: more.has("edit") ? "edit" : "scene",
+    outfit2: has(OUTFITS, outfit2) ? (outfit2 as OutfitName) : "jacket",
+    page: more.has("edit") && !pair ? "edit" : "scene",
+    pair,
     past: [],
     scene,
     steps,
@@ -127,7 +134,7 @@ export async function goTo(change: Partial<State>) {
 
 /** The address always says what is on the page, so reloading keeps it, and going back works. */
 export function useAddress() {
-  const { scene, view, page, group, id } = useApp((s) => s)
+  const { scene, view, page, group, id, pair, outfit2 } = useApp((s) => s)
   useEffect(() => {
     // The browser would do it before the other page is there. The wall goes to where it was by itself.
     history.scrollRestoration = "manual"
@@ -143,8 +150,8 @@ export function useAddress() {
       const hash = await toHash(get())
       const now = get()
       // Somebody can have clicked on a link just now: then that one counts.
-      if (now.scene === scene && now.view === view && now.page === page && location.hash === from && hash !== from) history.replaceState(null, "", hash)
+      if (now.scene === scene && now.outfit2 === outfit2 && now.view === view && now.page === page && location.hash === from && hash !== from) history.replaceState(null, "", hash)
     }, 500)
     return () => clearTimeout(wait)
-  }, [scene, view, page, group, id])
+  }, [scene, view, page, group, id, pair, outfit2])
 }

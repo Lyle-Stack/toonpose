@@ -8,10 +8,10 @@
 
 **<https://lyle-stack.github.io/toonpose/>**
 
-255 個動作分成 11 類，用會動的小圖瀏覽。
+255 個單人動作和 40 個雙人動作，用會動的小圖分類瀏覽。
 
 1. 點一個動作，在場景裡看它：角度、畫面比例、鏡頭、速度、身材和衣服都可以換。
-2. 按 ＋ 選好幾個動作，就能接起來連著播，順序和循環的秒數都能調。
+2. 按 ＋ 選好幾個單人動作，就能接起來連著播，順序和循環的秒數都能調。
 3. 按「複製給 AI」，貼給做動畫的 AI。裡面有動作、設定，和一段可以直接執行的程式。
 4. 沒有想要的動作，就按「寫新動作」：把說明複製給 AI，再貼回它寫的 JSON。要微調也可以用滑鼠拖關節。
 
@@ -57,7 +57,7 @@ const svg = drawFigure(bones, { body: BODIES.toon, camera: { around: 25, above: 
 ```
 
 - **[使用說明](docs/usage.md)**：安裝、位置和鏡頭、改動作、自己寫動作。寫程式的人和 AI agent 從這裡開始。
-- **[動作目錄](docs/motions.md)**：255 個動作的名稱、長度、物件和最適合的角度。
+- **[動作目錄](docs/motions.md)**：所有動作的名稱、長度、物件和最適合的角度。
 - **[範例](examples)**：每個都能直接執行，例如 `bun examples/strip.ts backflip`。
 
 ## 資料夾
@@ -67,6 +67,7 @@ const svg = drawFigure(bones, { body: BODIES.toon, camera: { around: 25, above: 
 | `src/core` | 骨架、關節限制、動作、拖曳 |
 | `src/draw` | 把骨架畫成 SVG |
 | `src/motions` | 現成的動作，一個種類一個檔案 |
+| `src/pairs` | 兩個人一起做的動作 |
 | `src/poses.ts` | 現成的姿勢 |
 | `src/scene.ts` | 讀寫場景的 JSON |
 | `docs` | 使用說明和動作目錄 |
@@ -91,9 +92,9 @@ toonpose 參考了這些作品的想法，沒有使用它們的程式、模型�
 
 Poses and motions of a cartoon figure, written as JSON. The proportions can be silly, but the joints only bend as far as a person's do.
 
-- **[Site](https://lyle-stack.github.io/toonpose/):** browse the motions as small moving pictures, open one to see it in a scene, or put several in a row with ＋, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. To run it yourself, use the four commands above.
+- **[Site](https://lyle-stack.github.io/toonpose/):** browse the motions as small moving pictures, open one to see it in a scene, or put several for one person in a row with ＋, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. To run it yourself, use the four commands above.
 - **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. `chain` makes one motion out of several. See the example above, and `examples/` for more.
-- **Motions:** there are 255, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
+- **Motions:** there are 255 for one person and 40 for two, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. `PAIRS` has the ones for two, drawn with `pairAt` and `drawFigures`: see `examples/two.ts`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
 - **All fields and ranges:** `aiGuide()`.
 
 ### Thanks

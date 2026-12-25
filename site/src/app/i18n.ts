@@ -1,4 +1,4 @@
-import type { BodyName, GroupName, Handle, LONG, LoopName, OutfitName, Problem, WIDE } from "toonpose"
+import type { BodyName, GroupName, Handle, LONG, LoopName, OutfitName, PairGroupName, Problem, WIDE } from "toonpose"
 import { LIBRARY, LOOPS } from "toonpose"
 import type { FrameName } from "./shot"
 
@@ -15,10 +15,12 @@ export const OUTFIT: Names<OutfitName> = {
   jacket: t("外套", "Jacket"), tee: t("短袖", "T-shirt"), longSleeve: t("長袖", "Long sleeve"),
   blackSuit: t("黑西裝", "Black suit"), whiteSuit: t("白西裝", "White suit"), sport: t("運動服", "Sport"),
 }
-export const GROUP: Names<GroupName> = {
+export const GROUP: Names<GroupName | "pairs"> = {
   walks: t("走路跑步", "Walk, run"), jumps: t("跳躍", "Jump"), rolls: t("翻滾空翻", "Roll, flip"), fights: t("武術與打鬥", "Fight"), heroes: t("遊戲與英雄", "Game, hero"), sky: t("天空", "Sky"),
   balls: t("球類", "Ball"), gym: t("健身體操", "Gym"), office: t("辦公室", "Office"), life: t("日常生活", "Daily life"), feelings: t("情緒手勢", "Feelings"),
+  pairs: t("雙人", "Two people"),
 }
+export const PAIR_GROUP: Names<PairGroupName> = { greet: t("打招呼", "Greet"), talk: t("對話", "Talk"), clash: t("打鬥", "Fight"), team: t("合作", "Work together"), play: t("運動和玩樂", "Sport and play") }
 export const FRAME: Names<FrameName> = { wide: t("橫式 16:9", "Wide 16:9"), tall: t("直式 9:16", "Tall 9:16"), square: t("方形 1:1", "Square 1:1") }
 export const POSE: Record<string, string> = {
   stand: t("站", "Stand"), wave: t("揮手", "Wave"), point: t("指", "Point"), foldArms: t("抱胸", "Fold arms"), touchNose: t("摸鼻子", "Touch nose"),

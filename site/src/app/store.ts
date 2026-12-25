@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
-import type { GroupName, Key, MotionName, Pose, Scene } from "toonpose"
-import { BODIES, LIBRARY, MOTIONS } from "toonpose"
+import type { GroupName, Key, MotionName, OutfitName, Pair, PairName, Pose, Scene } from "toonpose"
+import { BODIES, LIBRARY, MOTIONS, PAIR_LIBRARY } from "toonpose"
 import type { Step } from "./row"
 import { isRowOf, rowOf } from "./row"
 import { isGoing } from "./shot"
@@ -17,14 +17,20 @@ export interface View {
 }
 export interface Entry { name: readonly [string, string]; moment: number; around?: number; motion: Scene["motion"] }
 export const ENTRIES = Object.assign({}, ...Object.values(LIBRARY)) as Record<MotionName, Entry>
+export interface PairEntry extends Omit<Entry, "motion"> { pair: Pair }
+export const PAIR_ENTRIES = Object.assign({}, ...Object.values(PAIR_LIBRARY)) as Record<PairName, PairEntry>
 export const GROUP_OF = Object.fromEntries(Object.entries(LIBRARY).flatMap(([group, all]) => Object.keys(all).map((id) => [id, group]))) as Record<MotionName, GroupName>
 
 export type Part = "head" | "torso" | "left" | "right" | "leftLeg" | "rightLeg" | "whole" | "wings"
 export interface State {
   page: Page
-  group: GroupName
+  group: GroupName | "pairs"
   /** The motion it began with. `null` when it came in a link or as JSON. */
   id: MotionName | null
+  /** Two at once. Then `scene.motion` is the one of the first, which has the time for both, and neither is changed by hand. */
+  pair: PairName | null
+  /** The clothes of the second one. Both have the same body. */
+  outfit2: OutfitName
   /** What was put in a row on the wall. It stays there while something else is looked at. */
   steps: readonly Step[]
   view: View
@@ -42,7 +48,9 @@ let state: State = {
   group: "walks",
   id: "walk",
   isPlaying: true,
+  outfit2: "jacket",
   page: "wall",
+  pair: null,
   part: "left",
   past: [],
   scene: { body: { from: "toon" }, camera: { above: 6, around: ENTRIES.walk.around ?? 25 }, motion: MOTIONS.walk, outfit: "tee" },
@@ -82,6 +90,7 @@ export const ownId = ({ id, scene }: State) => (id && scene.motion === MOTIONS[i
 export const ownRow = ({ scene, steps }: State) => (isRowOf(steps, scene.motion) ? steps : null)
 /** From where it is seen best. In a row that is from where the first one that goes somewhere is. */
 export function bestAround(state: State): number {
+  if (state.pair) return PAIR_ENTRIES[state.pair].around ?? 0
   const row = ownRow(state)
   const id = row ? (row.find((s) => isGoing(MOTIONS[s.id], BODIES.toon)) ?? row[0])?.id : ownId(state)
   return (id && ENTRIES[id].around) ?? 25

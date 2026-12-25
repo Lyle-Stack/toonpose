@@ -1,14 +1,10 @@
-import type { Camera, MotionName, Scene } from "toonpose"
-import { writeScene } from "toonpose"
+import type { Camera, MotionName, OutfitName, PairName, Scene } from "toonpose"
+import { PAIRS, writeScene } from "toonpose"
 import type { Shot } from "./shot"
 
-export interface Wanted {
+interface Common {
   scene: Scene
-  /** `null` when it is not, or not any more, one that comes with it. */
-  id: MotionName | null
   name: string
-  /** Several in a row, and when each begins. */
-  row?: readonly { id: MotionName; name: string; seconds?: number; start: number }[]
   shot: Shot
   /** Does not stay where it is. */
   isGoing: boolean
@@ -16,19 +12,46 @@ export interface Wanted {
   speed: number
   isZh: boolean
 }
+export interface Wanted extends Common {
+  /** `null` when it is not, or not any more, one that comes with it. */
+  id: MotionName | null
+  /** Several in a row, and when each begins. */
+  row?: readonly { id: MotionName; name: string; seconds?: number; start: number }[]
+}
+export interface WantedTwo extends Common {
+  id: PairName
+  outfit2: OutfitName
+}
 const REPO = "https://github.com/Lyle-Stack/toonpose"
 const short = (v: number) => Math.round(v * 10) / 10
 
+type Say = (zh: string, en: string) => string
+const sayIn = (isZh: boolean): Say => (zh, en) => (isZh ? zh : en)
+/** The second of the motion, for a second of the film. */
+function clockOf({ scene: { motion }, shot, speed }: Common, length = "motion.seconds"): string {
+  const played = speed === 1 ? "seconds" : `seconds * ${speed}`
+  return !motion.loop ? `Math.min(${played}, ${length})` : shot.still ? `(${played}) % ${Math.round(shot.seconds * 1e4) / 1e4}` : played
+}
+const lengthOf = ({ motion }: Scene, t: Say) => `${motion.seconds} ${t("秒", "s")}, ${motion.loop ? t("一直循環", "goes on for ever") : t("播一次，停在最後的姿勢", "plays once and stays on the last pose")}`
+/** How it is looked at, the same for one and for two. */
+function settings({ isGoing, scene: { camera }, shot, size, speed }: Common, things: readonly string[], follow: string, t: Say): string {
+  return `- ${t("畫面", "Picture")}: ${size.join(" × ")}
+- ${t("角度", "Angle")}: around ${camera.around}, above ${camera.above}
+- ${t("鏡頭", "Camera")}: ${!isGoing ? t("不動，人物留在原地", "stands still, and so does the figure") : shot.still ? t("不動，人物走過畫面", "stands still, the figure goes past it") : t(`跟著人物，背景要往反方向移動 ${follow}()`, `goes with the figure; move the background the other way by ${follow}()`)}
+- ${t("速度", "Speed")}: ${speed}×
+- ${t("物件", "Things")}: ${things.join(", ") || t("沒有", "none")}
+- ${t("套件", "Package")}: ${REPO}${t("，先看 docs/usage.md（安裝、鏡頭、改動作）。所有動作在 docs/motions.md，範例在 examples/。", ". Read docs/usage.md first (install, camera, changing a motion). All motions are in docs/motions.md, examples in examples/.")}`
+}
+
 /** What another AI or programmer needs to put exactly this in a film: in words, and as code that runs. */
-export function forAi({ scene, id, name, row, shot, isGoing, size, speed, isZh }: Wanted): string {
-  const t = (zh: string, en: string) => (isZh ? zh : en)
+export function forAi(wanted: Wanted): string {
+  const { scene, id, name, row, shot, size, isZh } = wanted
+  const t = sayIn(isZh)
   const { motion, outfit, body } = scene
   const camera: Camera = { above: scene.camera.above, around: scene.camera.around }
   const hasOwnSizes = [body.long, body.wide].some((sizes) => sizes && Object.keys(sizes).length > 0)
   const isOwn = !(id || row) || hasOwnSizes
   const things = scene.props === false ? [] : [...new Set(motion.props?.map((p) => p.is))]
-  const played = speed === 1 ? "seconds" : `seconds * ${speed}`
-  const clock = !motion.loop ? `Math.min(${played}, motion.seconds)` : shot.still ? `(${played}) % ${Math.round(shot.seconds * 1e4) / 1e4}` : played
   const imports = [
     ...(isOwn ? ["OUTFITS"] : ["BODIES", !row && "MOTIONS", "OUTFITS", row && "chain"]), "drawFigure", !shot.still && "follow", things.length > 0 && "propsAt",
     isOwn && "readScene", "sample", isOwn && "sceneBody", "travel", "viewOf",
@@ -42,13 +65,8 @@ export function forAi({ scene, id, name, row, shot, isGoing, size, speed, isZh }
 
   return `${t("用 toonpose 畫這個動作，設定和我在網站上看到的一樣。", "Use toonpose to draw this motion, with the settings I see on its site.")}
 
-- ${t("動作", "Motion")}: ${row ? t(`${row.length} 個連著播`, `${row.length} in a row`) : id ? `\`MOTIONS.${id}\`` : t("自己寫的，在下面的 JSON", "its own, in the JSON below")}${name ? t(`（${name}）`, ` (${name})`) : ""}, ${motion.seconds} ${t("秒", "s")}, ${motion.loop ? t("一直循環", "goes on for ever") : t("播一次，停在最後的姿勢", "plays once and stays on the last pose")}${all ?? ""}
-- ${t("畫面", "Picture")}: ${size.join(" × ")}
-- ${t("角度", "Angle")}: around ${camera.around}, above ${camera.above}
-- ${t("鏡頭", "Camera")}: ${!isGoing ? t("不動，人物留在原地", "stands still, and so does the figure") : shot.still ? t("不動，人物走過畫面", "stands still, the figure goes past it") : t("跟著人物，背景要往反方向移動 follow()", "goes with the figure; move the background the other way by follow()")}
-- ${t("速度", "Speed")}: ${speed}×
-- ${t("物件", "Things")}: ${things.join(", ") || t("沒有", "none")}
-- ${t("套件", "Package")}: ${REPO}${t("，先看 docs/usage.md（安裝、鏡頭、改動作）。所有動作在 docs/motions.md，範例在 examples/。", ". Read docs/usage.md first (install, camera, changing a motion). All motions are in docs/motions.md, examples in examples/.")}
+- ${t("動作", "Motion")}: ${row ? t(`${row.length} 個連著播`, `${row.length} in a row`) : id ? `\`MOTIONS.${id}\`` : t("自己寫的，在下面的 JSON", "its own, in the JSON below")}${name ? t(`（${name}）`, ` (${name})`) : ""}, ${lengthOf(scene, t)}${all ?? ""}
+${settings(wanted, things, "follow", t)}
 
 \`\`\`ts
 import { ${imports} } from "toonpose";
@@ -58,13 +76,45 @@ const camera = { around: ${camera.around}, above: ${camera.above} };
 
 /** ${t("第幾秒的畫面，回傳 SVG。同一秒永遠是同一張圖。", "The picture at a second, as SVG. The same second always gives the same picture.")} */
 export function pictureAt(seconds: number): string {
-  const time = ${clock};
+  const time = ${clockOf(wanted)};
   const { bones, mood, blink } = sample(motion, body, time);
   const at = travel(motion, body, time);
   const eye = ${eye};
   const [x, y] = viewOf(camera).dot([at[0] - eye[0], 0, at[2] - eye[2]]);
   const figure = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.${outfit}${things.length ? ", props: propsAt(motion, body, time)" : ""} });
   return \`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" viewBox="${shot.box.map(short).join(" ")}"><g transform="translate(\${x} \${y})">\${figure}</g></svg>\`;
+}
+\`\`\`
+`
+}
+
+/** The same for two people. */
+export function forAiTwo(wanted: WantedTwo): string {
+  const { scene, id, name, outfit2, shot, size, isZh } = wanted
+  const t = sayIn(isZh)
+  const { camera, body, outfit } = scene
+  const pair = PAIRS[id]
+  const hasProps = scene.props !== false
+  const things = hasProps ? [...new Set([pair, pair.a, pair.b].flatMap(({ props }) => props?.map((p) => p.is) ?? []))] : []
+  return `${t("用 toonpose 畫這個雙人動作，設定和我在網站上看到的一樣。", "Use toonpose to draw this motion for two people, with the settings I see on its site.")}
+
+- ${t("動作", "Motion")}: \`PAIRS.${id}\`${t(`（${name}）`, ` (${name})`)}, ${lengthOf(scene, t)}
+${settings(wanted, things, "followPair", t)}
+
+\`\`\`ts
+import { BODIES, OUTFITS, PAIRS, drawFigures, ${shot.still ? "" : "followPair, "}pairAt, viewOf } from "toonpose";
+
+const pair = PAIRS.${id};
+const body = BODIES.${body.from}; // ${t("兩個人用同一種身材", "both have the same body")}
+const camera = { around: ${camera.around}, above: ${camera.above} };
+
+/** ${t("第幾秒的畫面，回傳 SVG。同一秒永遠是同一張圖。", "The picture at a second, as SVG. The same second always gives the same picture.")} */
+export function pictureAt(seconds: number): string {
+  const time = ${clockOf(wanted, "pair.a.seconds")};
+  const people = pairAt(pair, [body, body], time).map(({ bones, mood, blink${things.length ? ", props" : ""} }, i) => ({ body, bones, mood, blink, outfit: i === 0 ? OUTFITS.${outfit} : OUTFITS.${outfit2}${things.length ? ", props" : ""} }));
+  const eye = ${shot.still ? `[${shot.still.map(short).join(", ")}]` : "followPair(pair, [body, body], time)"};
+  const [x, y] = viewOf(camera).dot([-eye[0], 0, -eye[2]]);
+  return \`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" viewBox="${shot.box.map(short).join(" ")}"><g transform="translate(\${x} \${y})">\${drawFigures(people, camera)}</g></svg>\`;
 }
 \`\`\`
 `

@@ -1,6 +1,6 @@
 import { useEffect } from "react"
-import type { BodyName, MotionName } from "toonpose"
-import { LIBRARY } from "toonpose"
+import type { BodyName, MotionName, PairName } from "toonpose"
+import { LIBRARY, PAIRS } from "toonpose"
 import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, BotIcon, ChevronLeftIcon, ChevronRightIcon, LinkIcon, MinusIcon, PlusIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -8,24 +8,28 @@ import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Slider } from "@/components/ui/slider"
 import { goTo, toHash } from "./address"
 import { copy } from "./copy"
-import { forAi } from "./forAi"
+import { forAi, forAiTwo } from "./forAi"
 import { BODY, FRAME, GROUP, isZh, t } from "./i18n"
 import { Outfits } from "./LookPanel"
 import { Choice } from "./Rows"
 import type { Step } from "./row"
 import { MOST_SECONDS, MOST_STEPS, rowOf, stepOf } from "./row"
 import type { FrameName } from "./shot"
-import { FRAMES, bodyOf, canStandStill, isGoing } from "./shot"
+import { FRAMES, bodyOf, canStandStill, isGoing, isPairGoing } from "./shot"
 import { Stage, shotFor, useShot } from "./Stage"
-import { ENTRIES, SPEEDS, bestAround, edit, get, look, ownId, ownRow, set, setSteps, setView, useApp } from "./store"
+import { ENTRIES, PAIR_ENTRIES, SPEEDS, bestAround, edit, get, look, ownId, ownRow, set, setSteps, setView, useApp } from "./store"
 import { Play } from "./Timeline"
 
 const nameOf = (id: MotionName, isChanged: boolean) => ENTRIES[id].name[isZh ? 0 : 1] + (isChanged ? t("（改過）", " (changed)") : "")
+const pairNameOf = (pair: PairName) => PAIR_ENTRIES[pair].name[isZh ? 0 : 1]
 const copyForAi = () => {
-  const { id, scene, view } = get()
+  const { id, outfit2, pair, scene, view } = get()
+  const common = { isZh, scene, shot: shotFor(get()), size: FRAMES[view.frame], speed: view.speed }
   const steps = ownRow(get())
   const row = steps?.map((s, i) => ({ ...s, name: nameOf(s.id, false), start: rowOf(steps).starts[i]! }))
-  const text = forAi({ row, id: ownId(get()), isGoing: isGoing(scene.motion, bodyOf(scene)), isZh, name: id ? nameOf(id, !ownId(get())) : "", scene, shot: shotFor(get()), size: FRAMES[view.frame], speed: view.speed })
+  const text = pair
+    ? forAiTwo({ ...common, id: pair, isGoing: isPairGoing(PAIRS[pair], bodyOf(scene)), name: pairNameOf(pair), outfit2 })
+    : forAi({ ...common, row, id: ownId(get()), isGoing: isGoing(scene.motion, bodyOf(scene)), name: id ? nameOf(id, !ownId(get())) : "" })
   void copy(text, t("已複製給 AI", "Copied for AI"), t("貼給做動畫的 AI，裡面有動作、設定和可以執行的程式。", "Paste it to the AI that makes the film. It has the motion, the settings, and code that runs."))
 }
 export const share = async () => {
@@ -40,22 +44,24 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
   const id = useApp((s) => s.id)
   const isOwn = useApp((s) => ownId(s) === null)
   const row = useApp(ownRow)
+  const pair = useApp((s) => s.pair)
   const frame = useApp((s) => s.view.frame)
   const [w, h] = FRAMES[frame]
-  const ids = Object.keys(LIBRARY[group]) as MotionName[]
-  const next = (by: number) => ids[(ids.indexOf(id!) + by + ids.length) % ids.length]!
+  const known = pair ?? id
+  const ids = Object.keys(group === "pairs" ? PAIRS : LIBRARY[group])
+  const next = (by: number) => ids[(ids.indexOf(known!) + by + ids.length) % ids.length]!
   // It can come from far down the wall.
   useEffect(() => {
     // Without the braces it gives React what `scrollTo` gives, which is something in newer browsers.
     window.scrollTo(0, 0)
-  }, [id])
+  }, [known])
   return (
     <main className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-h-0 flex-col">
         <div className="flex items-center gap-2 p-3">
           <a href={`#${group}`} className={cn(buttonVariants({ variant: "outline" }))}><ArrowLeftIcon data-icon="inline-start" />{GROUP[group]}</a>
-          <h2 className="truncate text-sm font-semibold">{row ? t(`${row.length} 個動作連著播`, `${row.length} motions in a row`) : id ? nameOf(id, isOwn) : t("自己的動作", "Own motion")}</h2>
-          {id && (
+          <h2 className="truncate text-sm font-semibold">{row ? t(`${row.length} 個動作連著播`, `${row.length} motions in a row`) : pair ? pairNameOf(pair) : id ? nameOf(id, isOwn) : t("自己的動作", "Own motion")}</h2>
+          {known && (
             <div className="ml-auto flex gap-1">
               <a href={`#${next(-1)}`} aria-label={t("上一個動作", "Previous motion")} className={cn(buttonVariants({ size: "icon", variant: "outline" }))}><ChevronLeftIcon /></a>
               <a href={`#${next(1)}`} aria-label={t("下一個動作", "Next motion")} className={cn(buttonVariants({ size: "icon", variant: "outline" }))}><ChevronRightIcon /></a>
@@ -76,7 +82,7 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
         </div>
         {row && <Steps steps={row} />}
         <Settings />
-        {canEdit ? (
+        {pair ? null : canEdit ? (
           <Button variant="outline" className="self-start" onClick={() => goTo({ page: "edit" })}><SlidersHorizontalIcon data-icon="inline-start" />{t("進階：改姿勢、時間和 JSON", "Advanced: poses, times and JSON")}</Button>
         ) : (
           <p className="text-xs text-muted-foreground">{t("要改姿勢或貼上 JSON，請用電腦打開。", "Open this on a computer to change poses or to paste JSON.")}</p>
@@ -150,11 +156,15 @@ const AROUND = { back: 180, front: 0, side: -90 }
 function Settings() {
   const scene = useApp((s) => s.scene)
   const view = useApp((s) => s.view)
+  const pair = useApp((s) => s.pair)
+  const outfit2 = useApp((s) => s.outfit2)
   const { around, above } = scene.camera
   const best = useApp(bestAround)
   const angles = { best: t("建議", "Best"), ...ANGLES }
   const angle = above !== 6 ? "" : around === best ? "best" : ((Object.keys(AROUND) as (keyof typeof AROUND)[]).find((k) => AROUND[k] === around) ?? "")
-  const canStand = canStandStill(scene.motion, bodyOf(scene))
+  const canStand = pair ? isPairGoing(PAIRS[pair], bodyOf(scene)) : canStandStill(scene.motion, bodyOf(scene))
+  const two = pair && PAIRS[pair]
+  const hasThings = [scene.motion, ...(two ? [two, two.b] : [])].some((x) => x.props?.length)
   return (
     <FieldGroup>
       <FieldSet>
@@ -180,8 +190,9 @@ function Settings() {
         <FieldLegend variant="label">{t("身材", "Body")}</FieldLegend>
         <Choice<BodyName> label={t("身材", "Body")} value={scene.body.from} names={BODY} onChange={(from) => edit({ body: { ...scene.body, from } }, "body")} />
       </FieldSet>
-      <Outfits outfit={scene.outfit} />
-      {!!scene.motion.props?.length && (
+      <Outfits outfit={scene.outfit} label={pair ? t("第一個人的衣服", "Clothes of the first one") : undefined} />
+      {pair && <Outfits outfit={outfit2} label={t("第二個人的衣服", "Clothes of the second one")} onChange={(o) => set({ outfit2: o })} />}
+      {hasThings && (
         <FieldSet>
           <FieldLegend variant="label">{t("物件", "Things")}</FieldLegend>
           <Choice label={t("物件", "Things")} value={scene.props === false ? "off" : "on"} names={{ on: t("顯示", "Shown"), off: t("不顯示", "Hidden") }} onChange={(v) => edit({ props: v === "off" ? false : undefined }, "props")} />

@@ -10,13 +10,13 @@ const onBack = (p: number): Pose => ({
   facing: 180, head: { nod: 4, tilt: 10 + swing(p) * 2 }, left: hold("chest", [-6, 8, 4], [-0.7, -0.7, 0], [0, 0, -1]), leftLeg: { bend: 92, foot: -10, lift: 74, toward: 58 }, ride: { at: "back", heads: [0, 0.16, -0.12], offset: [0, -30, -16] },
   right: hold("chest", [6, 6, 6], [0.7, -0.7, 0], [0, 0, -1]), rightLeg: { bend: 92, foot: -10, lift: 74, toward: 58 }, torso: { lean: 16 },
 });
-const UNDER: Pose = { left: hold("leftKnee", [4, -8, 2], [-0.71, 0.02, -0.7], [-0.22, 0.96, 0.15]), right: hold("rightKnee", [-4, -8, 2], [0.71, 0.02, -0.7], [0.22, 0.96, 0.15]), torso: { lean: 24 }, head: { nod: -14 } };
+const UNDER: Pose = { left: hold("leftKnee", [4, -8, 2], [-0.26, 0.84, 0.49], [0.43, 0.9, -0.06]), right: hold("rightKnee", [-4, -8, 2], [0.26, 0.84, 0.49], [-0.43, 0.9, -0.06]), torso: { lean: 24 }, head: { nod: -14 } };
 /** Lies across the arms: the head to the left of who carries it. */
 const across = (p: number): Pose => ({
   facing: 90, head: { nod: 20, tilt: 6 }, left: on("left", "belly"), leftLeg: { bend: 78, foot: -20, lift: 58 + swing(p) * 3, toward: 86 }, ride: { at: "belly", heads: [-0.1, 0, 0.12], offset: [-16, 6, 22] },
   right: hold("rightShoulder", [4, 5, -4], [0.2, 0.21, -0.96], [-0.09, -0.99, -0.14]), rightLeg: { bend: 84, foot: -20, lift: 64 - swing(p) * 3, toward: 86 }, torso: { lean: 14 }, whole: { tip: -54 },
 });
-const CARRIES: Pose = { left: hold("back", [0, 4, -4], [0.9, 0.2, 0], [0, 0, 1]), right: hold("rightKnee", [-8, -4, -4], [0.85, 0.53, 0], [-0.3, 0.62, 0.73]), torso: { lean: -8 }, head: { nod: 10, turn: 16 } };
+const CARRIES: Pose = { left: hold("back", [0, 4, -4], [0.9, 0.2, 0], [0, 0, 1]), right: hold("rightKnee", [-8, -4, -4], [0.85, 0.53, 0.04], [-0.45, 0.63, 0.64]), torso: { lean: -8 }, head: { nod: 10, turn: 16 } };
 const PULL = (up: number, front: number) => hold("middle", [-3, up, front], [0.1, 0, 1], [1, 0, 0]);
 const FLOOR: Pose = { left: open(34, -56, 6, { wrist: -60 }), leftLeg: { bend: 70, foot: -8, lift: 100, toward: 87 }, right: { bend: 30, lift: 40, toward: 60 }, rightLeg: { bend: 84, foot: -8, lift: 104, toward: 87 }, whole: { tip: -14 } };
 const type = (i: number): Pose => ({ ...FRONT.b, ...SIT, head: { nod: 10 }, left: on("left", "desk", [-2, i % 2 ? 5 : 10, 0]), right: on("right", "desk", [-2, i % 2 ? 10 : 5, 0]), torso: { lean: 8 } });
@@ -53,7 +53,7 @@ export const team = tidy({
       near: { heads: 0.94, shoulders: 1 },
     },
   },
-  pullUp: {
+  pullToFeet: {
     moment: 1.1, name: ["拉人起來", "Pull somebody up"],
     pair: still(once(3.2,
       [to(0, STEP), to(0.8, { ...STEP, cross: 0.1, head: { nod: 14 }, right: PULL(0, 4), torso: { lean: 24, turn: 14 } }, "smile", 0.6), to(1.2, { ...STEP, cross: 0.1, head: { nod: 14 }, right: PULL(0, 6), torso: { lean: 22, turn: 14 } }, "smile", 0.2), to(1.9, { leftLeg: leg(34, 30), rightLeg: leg(-4, 40, -10), cross: -0.1, right: PULL(8, 6), torso: { lean: -14, turn: 10 } }, "smile", 0.6), to(2.6, {}, "smile", 0.4)],

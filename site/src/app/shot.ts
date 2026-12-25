@@ -1,5 +1,5 @@
-import type { Body, Camera, Motion, Scene } from "toonpose"
-import { follow, frameOf, sceneBody, travel, viewOf } from "toonpose"
+import type { Body, Camera, Frame, Motion, Pair, Scene } from "toonpose"
+import { follow, followPair, frameOf, framePair, sceneBody, travel, viewOf } from "toonpose"
 
 /** How wide and how high the picture is. */
 export const FRAMES = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080] } as const
@@ -34,15 +34,38 @@ export const isGoing = (motion: Motion, body: Body) =>
 const isClimbing = (motion: Motion, body: Body) => !!motion.loop && Math.abs(travel(motion, body, motion.seconds)[1]) > 1
 export const canStandStill = (motion: Motion, body: Body) => isGoing(motion, body) && !isClimbing(motion, body)
 
+/** Both of them together go somewhere. */
+export const isPairGoing = (pair: Pair, body: Body) => {
+  const [from, ...rest] = [0, 0.25, 0.5, 0.75, 1].map((p) => followPair(pair, [body, body], pair.a.seconds * p)) as [Vec, ...Vec[]]
+  return rest.some((at) => Math.hypot(at[0] - from[0], at[2] - from[2]) > tallOf(body) * 0.05)
+}
+
+interface How { aspect: number; isStill?: boolean; withProps?: boolean }
 /** Where the camera is and how much it sees. Everything the figure does fits in it. */
-export function shotOf(motion: Motion, body: Body, camera: Camera, { aspect, isStill = false, withProps = true }: { aspect: number; isStill?: boolean; withProps?: boolean }): Shot {
+export const shotOf = (motion: Motion, body: Body, camera: Camera, { isStill = false, withProps = true, ...how }: How): Shot =>
+  shotFrom({ camera, eyeAt: (time) => follow(motion, body, time), frame: frameOf(motion, body, camera, withProps), loop: !!motion.loop, seconds: motion.seconds, stands: isStill && canStandStill(motion, body), tall: tallOf(body), ...how })
+export const shotOfPair = (pair: Pair, body: Body, camera: Camera, { isStill = false, ...how }: How): Shot => {
+  const both = [body, body] as const
+  return shotFrom({ camera, eyeAt: (time) => followPair(pair, both, time), frame: framePair(pair, both, camera), loop: !!pair.a.loop, seconds: pair.a.seconds, stands: isStill && isPairGoing(pair, body), tall: tallOf(body), ...how })
+}
+
+function shotFrom({ aspect, camera, eyeAt, frame, loop, seconds, stands, tall }: {
+  aspect: number
+  camera: Camera
+  /** Where a camera that goes along looks. */
+  eyeAt: (time: number) => Vec
+  frame: Frame
+  loop: boolean
+  seconds: number
+  /** The camera stands still, and what it looks at does not. */
+  stands: boolean
+  tall: number
+}): Shot {
   const { dot } = viewOf(camera)
-  const tall = tallOf(body)
-  let { left, right, top, bottom } = frameOf(motion, body, camera, withProps)
-  const stands = isStill && canStandStill(motion, body)
+  let { left, right, top, bottom } = frame
   let still: Vec | null = null
-  if (stands && !motion.loop) {
-    const eyes = Array.from({ length: 25 }, (_, i) => follow(motion, body, (i / 24) * motion.seconds))
+  if (stands && !loop) {
+    const eyes = Array.from({ length: 25 }, (_, i) => eyeAt((i / 24) * seconds))
     const middle = (k: 0 | 2) => (Math.min(...eyes.map((e) => e[k])) + Math.max(...eyes.map((e) => e[k]))) / 2
     still = [middle(0), 0, middle(2)]
     const dots = eyes.map((e) => dot([e[0] - still![0], 0, e[2] - still![2]]))
@@ -59,15 +82,16 @@ export function shotOf(motion: Motion, body: Body, camera: Camera, { aspect, isS
   const middle = left < -width * 0.47 || right > width * 0.47 ? (left + right) / 2 : 0
   const box = [middle - width / 2, (Math.min(top, -tall) + bottom - height) / 2, width, height] as const
 
-  if (!stands || !motion.loop) return { box, eye: still ? () => still! : (time) => follow(motion, body, time), seconds: motion.seconds, still }
+  if (!stands || !loop) return { box, eye: still ? () => still! : eyeAt, seconds, still }
   // One that goes on for ever comes in on one side, goes out on the other, and starts again.
-  const round = travel(motion, body, motion.seconds)
-  const [x, y] = dot(floor(round)).map((v) => Math.abs(v) / motion.seconds) as [number, number]
+  const [from, to] = [eyeAt(0), eyeAt(seconds)]
+  const round: Vec = [to[0] - from[0], 0, to[2] - from[2]]
+  const [x, y] = dot(round).map((v) => Math.abs(v) / seconds) as [number, number]
   const across = Math.min((width + right - left) / x, (height * 0.25) / y, 40)
   // Whole rounds, so that the step goes on where it was.
-  const rounds = Math.max(1, Math.ceil(across / motion.seconds))
-  still = [(round[0] * rounds) / 2, 0, (round[2] * rounds) / 2]
-  return { box, eye: () => still!, seconds: rounds * motion.seconds, still }
+  const rounds = Math.max(1, Math.ceil(across / seconds))
+  still = [from[0] + (round[0] * rounds) / 2, 0, from[2] + (round[2] * rounds) / 2]
+  return { box, eye: () => still!, seconds: rounds * seconds, still }
 }
 
 /** Dots on the ground that go by: the figure itself stays in the middle. `gone` is where the camera is. */

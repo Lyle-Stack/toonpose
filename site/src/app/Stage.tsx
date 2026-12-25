@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Handle } from "toonpose"
-import { HANDLES, OUTFITS, drag, drawFigure, handleAt, propsAt, sample, travel, viewOf } from "toonpose"
+import { HANDLES, OUTFITS, PAIRS, drag, drawFigure, handleAt, propsAt, sample, travel, viewOf } from "toonpose"
 import { HANDLE, t } from "./i18n"
 import type { Shot } from "./shot"
-import { FRAMES, bodyOf, groundDots, isGoing, shotOf } from "./shot"
+import { FRAMES, bodyOf, groundDots, isGoing, shotOf, shotOfPair } from "./shot"
 import type { Part, State } from "./store"
 import { activeKey, changePose, get, look, set, useApp } from "./store"
+import { drawTwo } from "./two"
 
 const PART: Record<Handle, Part> = {
   chest: "torso", face: "head", head: "head", hips: "whole", leftElbow: "left", leftFoot: "leftLeg", leftHand: "left", leftKnee: "leftLeg",
@@ -38,20 +39,22 @@ export function useShot(isHeld = false) {
   const page = useApp((s) => s.page)
   const view = useApp((s) => s.view)
   const scene = useApp((s) => s.scene)
+  const pair = useApp((s) => s.pair)
   const last = useRef<Shot | null>(null)
-  const shot = useMemo(() => (isHeld && last.current ? last.current : shotFor({ page, scene, view })), [isHeld, page, scene, view])
+  const shot = useMemo(() => (isHeld && last.current ? last.current : shotFor({ page, pair, scene, view })), [isHeld, page, pair, scene, view])
   last.current = shot
   return shot
 }
-export function shotFor({ page, scene, view }: Pick<State, "page" | "scene" | "view">): Shot {
+export function shotFor({ page, pair, scene, view }: Pick<State, "page" | "pair" | "scene" | "view">): Shot {
   const [w, h] = page === "scene" ? FRAMES[view.frame] : [600, 530]
-  return shotOf(scene.motion, bodyOf(scene), scene.camera, { aspect: w / h, isStill: page === "scene" && view.isStill, withProps: scene.props !== false })
+  const how = { aspect: w / h, isStill: page === "scene" && view.isStill, withProps: scene.props !== false }
+  return pair ? shotOfPair(PAIRS[pair], bodyOf(scene), scene.camera, how) : shotOf(scene.motion, bodyOf(scene), scene.camera, how)
 }
 
 export function Stage({ canEdit = false }: { canEdit?: boolean }) {
   const isScene = useApp((s) => s.page === "scene")
   useClock()
-  const { scene, time, isPlaying } = useApp((s) => s)
+  const { scene, time, isPlaying, pair, outfit2 } = useApp((s) => s)
   const { motion, camera, outfit } = scene
   const svg = useRef<SVGSVGElement>(null)
   const inner = useRef<SVGGElement>(null)
@@ -63,8 +66,10 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
   // One that crosses the picture begins again when it is out of it.
   const at = shot.still && motion.loop ? time % shot.seconds : time
   const { bones, mood, blink } = sample(motion, body, at)
-  const props = scene.props === false ? [] : propsAt(motion, body, at)
-  const figure = drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, mood, outfit: OUTFITS[outfit], props })
+  const withProps = scene.props !== false
+  const figure = pair
+    ? drawTwo(PAIRS[pair], at, { body, camera, canBlink: isPlaying, eye: shot.eye(at), outfits: [outfit, outfit2], withProps })
+    : drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, mood, outfit: OUTFITS[outfit], props: withProps ? propsAt(motion, body, at) : [] })
   const view = viewOf(camera)
 
   // While something is held the picture does not move under the hand.
@@ -95,7 +100,7 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
       viewBox={box.join(" ")}
       className="size-full cursor-grab touch-pan-y bg-stage select-none active:cursor-grabbing"
       role="group"
-      aria-label={t("人物，左右拖曳可以轉動", "The figure. Drag to go around it")}
+      aria-label={pair ? t("兩個人物，左右拖曳可以轉動", "Two figures. Drag to go around them") : t("人物，左右拖曳可以轉動", "The figure. Drag to go around it")}
       onPointerDown={(e) => {
         orbit.current = { ...camera, x: e.clientX, y: e.clientY }
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -108,7 +113,8 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
       onPointerCancel={() => (orbit.current = null)}
     >
       {hasGround && <path d={groundDots([cam[0], cam[2]], box[2] + Math.abs(box[0]), camera)} stroke="black" strokeOpacity=".25" strokeWidth={6} strokeLinecap="round" />}
-      <g ref={inner} transform={`translate(${fx} ${fy})`}>
+      {pair && <g data-figure dangerouslySetInnerHTML={{ __html: figure }} />}
+      {!pair && <g ref={inner} transform={`translate(${fx} ${fy})`}>
         <ellipse cy="2" rx={body.shoulders * 1.9} ry={body.shoulders * 1.9 * Math.max(0.12, Math.sin((camera.above * Math.PI) / 180))} fill="black" opacity=".1" />
         <g data-figure dangerouslySetInnerHTML={{ __html: figure }} />
         {canHold &&
@@ -148,7 +154,7 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
               </circle>
             )
           })}
-      </g>
+      </g>}
     </svg>
   )
 }

@@ -1,10 +1,11 @@
 import * as toonpose from "toonpose"
-import type { MotionName, Scene } from "toonpose"
-import { BODIES, MOTIONS, follow, frameAt, sceneBody, travel, viewOf } from "toonpose"
+import type { MotionName, PairName, Scene } from "toonpose"
+import { BODIES, LIBRARY, MOTIONS, PAIRS, follow, frameAt, pairAt, sceneBody, travel, viewOf } from "toonpose"
 import { describe, expect, test } from "vitest"
-import { forAi } from "./forAi"
+import { forAi, forAiTwo } from "./forAi"
 import { MOST_STEPS, readRow, rowOf, stepOf, writeRow } from "./row"
-import { FRAMES, canStandStill, isGoing, shotOf } from "./shot"
+import { FRAMES, canStandStill, isGoing, isPairGoing, shotOf, shotOfPair } from "./shot"
+import { drawTwo } from "./two"
 
 const sceneOf = (id: MotionName, more: Partial<Scene> = {}): Scene => ({ body: { from: "toon" }, camera: { above: 6, around: -70 }, motion: MOTIONS[id], outfit: "tee", ...more })
 const all = Object.keys(MOTIONS) as MotionName[]
@@ -139,4 +140,59 @@ test("a row in the address", () => {
   // Somebody wrote it by hand.
   expect(readRow("walk*999,nobody,backflip*4,,constructor,run*x")).toEqual([stepOf("walk", 10), stepOf("backflip"), stepOf("run")])
   expect(readRow(Array(50).fill("wave").join(","))).toHaveLength(MOST_STEPS)
+})
+
+describe("two people", () => {
+  const ids = Object.keys(PAIRS) as PairName[]
+  const body = BODIES.toon
+  test("have names of their own, because the address says only the name", () => {
+    for (const id of ids) for (const names of [MOTIONS, LIBRARY, { pairs: 1 }]) expect(Object.hasOwn(names, id), id).toBe(false)
+  })
+
+  test.each(Object.entries(FRAMES))("are in the picture, with a camera that goes along and one that stands: %s", (_, [w, h]) => {
+    for (const id of ids) {
+      const [pair, camera] = [PAIRS[id], { above: 6, around: 20 }]
+      for (const isStill of pair.a.loop ? [false] : [false, true]) {
+        const { box, eye } = shotOfPair(pair, body, camera, { aspect: w / h, isStill })
+        for (const p of [0, 0.3, 0.6, 1]) {
+          const time = p * pair.a.seconds
+          for (const { bones } of pairAt(pair, [body, body], time))
+            for (const at of [bones.head.at, bones.pelvis.at, ...[bones.left, bones.right, bones.leftLeg, bones.rightLeg].map((l) => l.points[2])]) {
+              const [x, y] = viewOf(camera).dot(at.map((v, i) => v - (i === 1 ? 0 : eye(time)[i]!)) as [number, number, number])
+              const out = Math.max(box[0] - x, x - box[0] - box[2], box[1] - y, y - box[1] - box[3])
+              expect(out, `${id} ${isStill} ${time}`).toBeLessThan(0)
+            }
+        }
+      }
+    }
+  }, 60_000)
+
+  test("who goes on for ever comes in on one side and goes out on the other", () => {
+    const [pair, camera] = [PAIRS.chase, { above: 6, around: 0 }]
+    const { box, seconds, still } = shotOfPair(pair, body, camera, { aspect: 16 / 9, isStill: true })
+    const xs = (time: number) => pairAt(pair, [body, body], time).map(({ at }) => viewOf(camera).dot([at[0] - still![0], 0, at[2] - still![2]])[0])
+    expect(Math.max(...xs(0))).toBeLessThan(box[0])
+    expect(Math.min(...xs(seconds - 0.01))).toBeGreaterThan(box[0] + box[2])
+    expect(ids.filter((id) => isPairGoing(PAIRS[id], body))).toEqual(expect.arrayContaining(["chase", "handInHand", "piggyback", "carryTogether"]))
+    expect(isPairGoing(PAIRS.chat, body)).toBe(false)
+  })
+
+  test.each([["handshake", {}], ["chase", { isStill: true, speed: 0.5 }], ["tugOfWar", { isZh: false }], ["atComputer", { props: false }], ["sayGoodbye", { isStill: true }]] as const)("the code for an AI draws what is on the page: %s %o", (id, how: { isStill?: boolean; isZh?: boolean; props?: false; speed?: number }) => {
+    const { isStill = false, isZh = true, props, speed = 1 } = how
+    const pair = PAIRS[id]
+    const scene: Scene = { body: { from: "toon" }, camera: { above: 6, around: -20 }, motion: pair.a, outfit: "tee", ...(props === false && { props }) }
+    const shot = shotOfPair(pair, body, scene.camera, { aspect: 16 / 9, isStill })
+    const text = forAiTwo({ id, isGoing: isPairGoing(pair, body), isZh, name: "", outfit2: "sport", scene, shot, size: FRAMES.wide, speed })
+    const picture = run(text)
+    // The same figures, whatever stands around them.
+    const figures = (svg: string) => svg.slice(svg.indexOf('<g data-part'), svg.lastIndexOf("</g>"))
+    for (const seconds of [0, 0.9, 2.2]) {
+      const time = pair.a.loop ? (isStill ? (seconds * speed) % shot.seconds : seconds * speed) : Math.min(seconds * speed, pair.a.seconds)
+      const own = drawTwo(pair, time, { body, camera: scene.camera, eye: shot.eye(time), outfits: ["tee", "sport"], withProps: props !== false })
+      expect(picture(seconds)).not.toMatch(/NaN|undefined/)
+      expect(figures(picture(seconds)).length).toBeGreaterThan(1000)
+      expect(figures(picture(seconds))).toBe(figures(own))
+    }
+    expect(text.includes("props")).toBe(props !== false && [pair, pair.a, pair.b].some((x) => x.props?.length))
+  })
 })

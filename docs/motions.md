@@ -1,9 +1,9 @@
 # 動作目錄
 
-共 255 個，用法是 `MOTIONS.backflip`。這個檔案由 `bun run catalogue` 產生，不要手改。
+單人 255 個，用法是 `MOTIONS.backflip`。[雙人](#雙人) 40 個，用法是 `PAIRS.handshake`。這個檔案由 `bun run catalogue` 產生，不要手改。
 
 - **播放**：循環會一直重複，一次會停在最後的姿勢。
-- **移動**：會離開原地。畫的時候要用 `travel()`，見[使用說明](usage.md#位置和鏡頭)。
+- **移動**：會離開原地。畫的時候要用 `travel()`，雙人用 `followPair()`，見[使用說明](usage.md#位置和鏡頭)。
 - **代表瞬間、角度**：最看得懂的那一秒，和最適合的 `camera.around`。
 
 ## 走路跑步 `walks`（25）
@@ -315,3 +315,72 @@
 | `whisper` | 講悄悄話 | Whisper | 一次 | 3.35 |  |  | 1.1 | -25 |
 | `callOver` | 招手叫人過來 | Come here | 循環 | 0.8 |  |  | 0 | -30 |
 | `pointUp` | 指向上方 | Point up | 一次 | 2.95 |  |  | 1 | 20 |
+
+## 雙人
+
+兩個人一起做的動作，畫法見[使用說明](usage.md#兩個人)。
+
+### 打招呼 `greet`（8）
+
+| 名稱 | 中文 | English | 播放 | 秒 | 移動 | 物件 | 代表瞬間 | 角度 |
+|---|---|---|---|---|---|---|---|---|
+| `handshake` | 握手 | Handshake | 一次 | 3.8 |  |  | 2 | 0 |
+| `highFive` | 擊掌 | High five | 一次 | 2 |  |  | 0.86 | 0 |
+| `fistBump` | 碰拳 | Fist bump | 一次 | 2 |  |  | 0.86 | 0 |
+| `hug` | 擁抱 | Hug | 一次 | 3.6 |  |  | 2 | -20 |
+| `armsAround` | 搭肩 | Arms around shoulders | 循環 | 2.4 |  |  | 0 | 0 |
+| `sayGoodbye` | 揮手道別 | Wave goodbye | 一次 | 4.4 |  |  | 1 | 0 |
+| `bowing` | 鞠躬回禮 | Bow to each other | 一次 | 4 |  |  | 2.4 | 0 |
+| `comfort` | 拍背安慰 | Pat on the back | 循環 | 1.2 |  |  | 0.3 | 0 |
+
+### 對話 `talk`（8）
+
+| 名稱 | 中文 | English | 播放 | 秒 | 移動 | 物件 | 代表瞬間 | 角度 |
+|---|---|---|---|---|---|---|---|---|
+| `chat` | 面對面聊天 | Chat | 循環 | 4.8 |  |  | 0.4 | 0 |
+| `argue` | 吵架 | Argue | 循環 | 2.4 |  |  | 0.3 | 0 |
+| `tellSecret` | 說悄悄話 | Tell a secret | 一次 | 4 |  |  | 1.4 | 0 |
+| `scold` | 指責與低頭 | Scold | 循環 | 2 |  |  | 0.25 | 0 |
+| `holdBack` | 勸架拉住 | Hold somebody back | 循環 | 1.2 |  |  | 0.3 | 0 |
+| `laughTogether` | 一起大笑 | Laugh together | 循環 | 1.6 |  |  | 0.2 | 0 |
+| `explain` | 解釋與點頭 | Explain | 循環 | 3.2 |  |  | 0.5 | 0 |
+| `selfieTogether` | 自拍合照 | Selfie together | 一次 | 3.2 |  | phone | 1.4 | 0 |
+
+### 打鬥 `clash`（9）
+
+| 名稱 | 中文 | English | 播放 | 秒 | 移動 | 物件 | 代表瞬間 | 角度 |
+|---|---|---|---|---|---|---|---|---|
+| `punched` | 出拳被打 | Punch and hit | 一次 | 2.6 |  |  | 0.84 | -40 |
+| `kickedDown` | 踢中倒地 | Kick to the floor | 一次 | 2.8 |  |  | 0.72 | 0 |
+| `blockCounter` | 格擋反擊 | Block and hit back | 一次 | 2.6 |  |  | 0.72 | -25 |
+| `dodgePunch` | 閃躲 | Dodge a punch | 一次 | 2.6 |  |  | 0.72 | -25 |
+| `shoulderThrow` | 過肩摔 | Shoulder throw | 一次 | 3 |  |  | 1.1 | 0 |
+| `shove` | 推開 | Push away | 一次 | 2.4 |  |  | 0.72 | 0 |
+| `breakFree` | 掐脖掙脫 | Break free | 一次 | 3.2 |  |  | 0.9 | 0 |
+| `swordFight` | 對劍 | Sword fight | 循環 | 2.4 |  | sword | 0.5 | 0 |
+| `helpUp` | 擊倒後拉起 | Knock down and help up | 一次 | 4.4 |  |  | 2.3 | 0 |
+
+### 合作 `team`（8）
+
+| 名稱 | 中文 | English | 播放 | 秒 | 移動 | 物件 | 代表瞬間 | 角度 |
+|---|---|---|---|---|---|---|---|---|
+| `handOver` | 遞東西 | Hand something over | 一次 | 3.4 |  | box | 1.35 | 0 |
+| `carryTogether` | 一起搬箱子 | Carry a box together | 循環 | 1.05 | 會 | box | 0.3 | 0 |
+| `piggyback` | 背人 | Piggyback | 循環 | 1.2 | 會 |  | 0.3 | -20 |
+| `bridalCarry` | 公主抱 | Carry in the arms | 循環 | 1.3 | 會 |  | 0.3 | 50 |
+| `helpWalk` | 攙扶走路 | Help somebody walk | 循環 | 1.35 | 會 |  | 0.3 | -30 |
+| `pullToFeet` | 拉人起來 | Pull somebody up | 一次 | 3.2 |  |  | 1.1 | 0 |
+| `atComputer` | 一起看電腦 | Look at the computer together | 循環 | 2.4 |  | chair, desk, laptop | 0.3 | -35 |
+| `presentation` | 簡報與聽眾 | Give a presentation | 循環 | 4 |  | board, chair | 0.7 | 20 |
+
+### 運動和玩樂 `play`（7）
+
+| 名稱 | 中文 | English | 播放 | 秒 | 移動 | 物件 | 代表瞬間 | 角度 |
+|---|---|---|---|---|---|---|---|---|
+| `passBall` | 傳球 | Pass the ball | 循環 | 2.4 |  | basketball | 0.9 | 0 |
+| `oneOnOne` | 一對一防守 | One on one | 循環 | 0.6 |  | basketball | 0.2 | 25 |
+| `waltz` | 雙人舞 | Dance together | 循環 | 4.8 |  |  | 1 | 0 |
+| `handInHand` | 牽手走路 | Walk hand in hand | 循環 | 1.05 | 會 |  | 0.3 | -30 |
+| `chase` | 追逐 | Chase | 循環 | 0.66 | 會 |  | 0.1 | 0 |
+| `armWrestle` | 比腕力 | Arm wrestling | 循環 | 3.2 |  | desk, chair | 1 | 25 |
+| `tugOfWar` | 拔河 | Tug of war | 循環 | 3.2 |  | rope | 0.3 | 0 |
