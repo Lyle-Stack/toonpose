@@ -10,7 +10,7 @@
 
 255 個單人動作和 40 個雙人動作，用會動的小圖分類瀏覽。
 
-1. 點一個動作，在場景裡看它：角度、畫面比例、鏡頭、速度、身材和衣服都可以換。
+1. 點一個動作，在場景裡看它：角度、畫面比例、鏡頭、速度、身材、衣服和光線都可以換。
 2. 按 ＋ 選好幾個單人動作，就能接起來連著播，順序和循環的秒數都能調。
 3. 按「複製給 AI」，貼給做動畫的 AI。裡面有動作、設定，和一段可以直接執行的程式。
 4. 沒有想要的動作，就按「寫新動作」：把說明複製給 AI，再貼回它寫的 JSON。要微調也可以用滑鼠拖關節。
@@ -33,6 +33,7 @@ bun run dev
   "body": { "from": "toon", "wide": { "belly": 1.2 } },
   "outfit": "tee",
   "camera": { "around": 25, "above": 6 },
+  "light": { "from": -60, "time": "dusk" },
   "motion": {
     "seconds": 4,
     "keys": [
@@ -95,6 +96,7 @@ Poses and motions of a cartoon figure, written as JSON. The proportions can be s
 - **[Site](https://lyle-stack.github.io/toonpose/):** browse the motions as small moving pictures, open one to see it in a scene, or put several for one person in a row with ＋, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. To run it yourself, use the four commands above.
 - **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. `chain` makes one motion out of several. See the example above, and `examples/` for more.
 - **Motions:** there are 255 for one person and 40 for two, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. `PAIRS` has the ones for two, drawn with `pairAt` and `drawFigures`: see `examples/two.ts`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
+- **Light:** `light: { from: -60, time: "dusk" }` in `drawFigure` or in the scene gives everything a dark side and a real shadow on the ground, for day, dusk or night. See `examples/light.ts`.
 - **All fields and ranges:** `aiGuide()`.
 
 ### Thanks

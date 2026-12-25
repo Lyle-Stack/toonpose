@@ -65,7 +65,7 @@ export function kitOf(prop: Placed, n: number, body: Body, view: View, ink: numb
         inked(`${line(outline)}Z`, color, INK, ink * 0.85) +
         sides.map((f, i) => {
           if (dot(f.out, view.near) <= 0.02) return "";
-          const tone = shade(f.tone, f.light);
+          const tone = view.lamp ? view.lamp.face(f.tone, f.out) : shade(f.tone, f.light);
           const drawn = (more.marks ?? []).filter((m) => m.face === i).flatMap((m) => m.lines.map((l) => stroke(line(l.map((v) => view.dot(put(v)))), (m.width ?? 1.6) * k, m.color ?? INK, m.color ? "" : 'opacity=".55"'))).join("");
           return `<path d="${line(f.own.map((j) => dots[j]!))}Z" fill="${tone}" stroke="${f.isPlain ? tone : INK}" stroke-width="${f.isPlain ? 0.8 : ink * 0.3}" stroke-linejoin="round"/>${drawn}`;
         }).join(""),
@@ -98,11 +98,12 @@ export function kitOf(prop: Placed, n: number, body: Body, view: View, ink: numb
     const all = points.flatMap((v, i) => (i ? [1, 2, 3, 4].map((j) => put(mixVec(points[i - 1]!, v, j / 4))) : [put(v)]));
     const dots = all.map(view.dot);
     const [first, last] = [dots[0]!, dots.at(-1)!];
+    const along = unit(sub(all.at(-1)!, all[0]!));
     parts.push({
       bones: all, dots, flesh: [{ points: all, r: width / 2 }], id: id(name),
       outline: points.length > 2 ? hull(dots.flatMap((d, i) => (i ? tube(dots[i - 1]!, d, width) : []))) : hull([...tube(first, last, width)]),
-      svg: () => end !== width ? cone(first, last, width + ink * 0.9, end + ink * 0.9, INK) + cone(first, last, width - ink * 0.1, end - ink * 0.1, color)
-        : stroke(points.length > 2 ? smooth(dots) : line([first, last]), width + ink * 0.9, INK) + stroke(points.length > 2 ? smooth(dots) : line([first, last]), Math.max(1.2, width - ink * 0.1), color),
+      svg: () => end !== width ? cone(first, last, width + ink * 0.9, end + ink * 0.9, INK) + cone(first, last, width - ink * 0.1, end - ink * 0.1, color) + (view.lamp?.beads(along, [[first, width], [last, end]], color, -ink * 0.1) ?? "")
+        : stroke(points.length > 2 ? smooth(dots) : line([first, last]), width + ink * 0.9, INK) + stroke(points.length > 2 ? smooth(dots) : line([first, last]), Math.max(1.2, width - ink * 0.1), color) + (points.length > 2 ? "" : view.lamp?.strip(along, [first, last], Math.max(1.2, width - ink * 0.1), color) ?? ""),
     });
   };
   /** A ring around something: half of it is behind and the other half before it. `flat` goes around it, both of length 1. */
@@ -141,7 +142,7 @@ export function kitOf(prop: Placed, n: number, body: Body, view: View, ink: numb
           const w = cross(at, u);
           const s = marks.size ?? 0.3;
           return fill(`${line(Array.from({ length: 10 }, (_, i) => view.dot(add(prop.at, mul(unit(add(at, add(mul(u, Math.cos((i / 5) * Math.PI) * s), mul(w, Math.sin((i / 5) * Math.PI) * s)))), (r - ink * 0.4) * 0.985)))))}Z`, marks.color ?? INK);
-        }).join(""),
+        }).join("") + (view.lamp?.veil(around) ?? ""),
     });
   };
   return { ball, body, box, drum, flat, id, ink, k, own, parts, prop, put, ring, rod, solid, tall: tallOf(body), view };

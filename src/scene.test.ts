@@ -8,8 +8,17 @@ describe("a scene as text", () => {
     for (const pose of Object.values(POSES)) expect(readScene(writeScene({ pose }))).toMatchObject({ problems: [], scene: { motion: { keys: [{ pose }] } } });
   });
   test("reading what was written gives the same again", () => {
-    const { scene } = readScene(JSON.stringify({ body: { from: "real", long: { legs: 1.2 }, wide: { belly: 2 } }, camera: { above: 3, around: -40 }, motion: MOTIONS.walkInAndWave, outfit: "tee" }));
+    const { scene } = readScene(JSON.stringify({ body: { from: "real", long: { legs: 1.2 }, wide: { belly: 2 } }, camera: { above: 3, around: -40 }, light: { from: -60, time: "dusk" }, motion: MOTIONS.walkInAndWave, outfit: "tee" }));
     expect(readScene(writeScene(scene)).scene).toEqual(scene);
+    expect(scene!.light).toEqual({ from: -60, time: "dusk" });
+  });
+  test("only a light that is written as one is on", () => {
+    for (const [light, problems] of [[false, 0], [null, 0], ["none", 1], [true, 1]] as const) {
+      const read = readScene(JSON.stringify({ light, pose: {} }));
+      expect(read.scene).not.toHaveProperty("light");
+      expect(read.problems).toHaveLength(problems);
+    }
+    expect(readScene('{"light":{"time":"night"},"pose":{}}')).toMatchObject({ problems: [], scene: { light: { from: 0, time: "night" } } });
   });
   test("mistakes are told with where they are, and the rest is used", () => {
     const { scene, problems } = readScene('Here:\n```json\n{"seconds":2,"keys":[{"at":0,"mood":"happy","pose":{"left":{"bend":400,"elbow":1,"lift":"x"}}},{"at":0}]}\n```');
@@ -19,7 +28,7 @@ describe("a scene as text", () => {
   test("a scene from a stranger can not bring anything into the page", () => {
     const bad = '"><img src=x onerror=alert(1)>';
     const texts = [
-      { body: { from: "__proto__", long: { head: bad } }, camera: { above: bad, around: "1" }, outfit: "constructor", pose: { facing: bad } },
+      { body: { from: "__proto__", long: { head: bad } }, camera: { above: bad, around: "1" }, light: { above: bad, from: bad, time: "__proto__" }, outfit: "constructor", pose: { facing: bad } },
       { motion: { keys: [{ at: 0, ease: "toString", loop: "nothing", mood: bad, pose: { left: { hand: bad, touch: { at: "constructor", offset: [bad, 0, 0] } } } }], loop: bad, seconds: bad } },
       { keys: [{ at: 0, loop: { keys: [{ at: 0 }, { at: 0.2, loop: "walk", mood: bad }], seconds: 0 } }], seconds: 1e999 },
       { keys: [] }, { keys: "x" }, [], null, 3,
@@ -30,7 +39,7 @@ describe("a scene as text", () => {
       expect(JSON.stringify(scene)).not.toMatch(/img|null|__proto__|constructor/);
       for (const t of [0, 0.3, 5]) {
         const { bones, mood } = sample(scene.motion, BODIES[scene.body.from], t);
-        expect(drawFigure(bones, { body: BODIES[scene.body.from], camera: scene.camera, mood, outfit: OUTFITS[scene.outfit] })).not.toMatch(/NaN|undefined|Infinity|img/);
+        expect(drawFigure(bones, { body: BODIES[scene.body.from], camera: scene.camera, light: scene.light, mood, outfit: OUTFITS[scene.outfit] })).not.toMatch(/NaN|undefined|Infinity|img/);
       }
     }
   });

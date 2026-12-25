@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Handle } from "toonpose"
-import { HANDLES, OUTFITS, PAIRS, drag, drawFigure, handleAt, propsAt, sample, travel, viewOf } from "toonpose"
+import { HANDLES, OUTFITS, PAIRS, TIMES, drag, drawFigure, handleAt, propsAt, sample, travel, viewOf } from "toonpose"
 import { HANDLE, t } from "./i18n"
 import type { Shot } from "./shot"
 import { FRAMES, bodyOf, groundDots, isGoing, shotOf, shotOfPair } from "./shot"
@@ -55,7 +55,7 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
   const isScene = useApp((s) => s.page === "scene")
   useClock()
   const { scene, time, isPlaying, pair, outfit2 } = useApp((s) => s)
-  const { motion, camera, outfit } = scene
+  const { motion, camera, light, outfit } = scene
   const svg = useRef<SVGSVGElement>(null)
   const inner = useRef<SVGGElement>(null)
   const orbit = useRef<{ x: number; y: number; around: number; above: number } | null>(null)
@@ -68,8 +68,8 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
   const { bones, mood, blink } = sample(motion, body, at)
   const withProps = scene.props !== false
   const figure = pair
-    ? drawTwo(PAIRS[pair], at, { body, camera, canBlink: isPlaying, eye: shot.eye(at), outfits: [outfit, outfit2], withProps })
-    : drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, mood, outfit: OUTFITS[outfit], props: withProps ? propsAt(motion, body, at) : [] })
+    ? drawTwo(PAIRS[pair], at, { body, camera, canBlink: isPlaying, eye: shot.eye(at), light, outfits: [outfit, outfit2], withProps })
+    : drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, light, mood, outfit: OUTFITS[outfit], props: withProps ? propsAt(motion, body, at) : [] })
   const view = viewOf(camera)
 
   // While something is held the picture does not move under the hand.
@@ -99,6 +99,7 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
       ref={svg}
       viewBox={box.join(" ")}
       className="size-full cursor-grab touch-pan-y bg-stage select-none active:cursor-grabbing"
+      style={light && { backgroundColor: TIMES[light.time ?? "day"].back }}
       role="group"
       aria-label={pair ? t("兩個人物，左右拖曳可以轉動", "Two figures. Drag to go around them") : t("人物，左右拖曳可以轉動", "The figure. Drag to go around it")}
       onPointerDown={(e) => {
@@ -115,7 +116,7 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
       {hasGround && <path d={groundDots([cam[0], cam[2]], box[2] + Math.abs(box[0]), camera)} stroke="black" strokeOpacity=".25" strokeWidth={6} strokeLinecap="round" />}
       {pair && <g data-figure dangerouslySetInnerHTML={{ __html: figure }} />}
       {!pair && <g ref={inner} transform={`translate(${fx} ${fy})`}>
-        <ellipse cy="2" rx={body.shoulders * 1.9} ry={body.shoulders * 1.9 * Math.max(0.12, Math.sin((camera.above * Math.PI) / 180))} fill="black" opacity=".1" />
+        {!light && <ellipse cy="2" rx={body.shoulders * 1.9} ry={body.shoulders * 1.9 * Math.max(0.12, Math.sin((camera.above * Math.PI) / 180))} fill="black" opacity=".1" />}
         <g data-figure dangerouslySetInnerHTML={{ __html: figure }} />
         {canHold &&
           HANDLES.map((handle) => {

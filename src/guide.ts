@@ -1,6 +1,7 @@
 import { BODIES } from "./core/body";
 import { EASE } from "./core/motion";
 import { legLift } from "./core/pose";
+import { TIMES } from "./draw/light";
 import { OUTFITS } from "./draw/outfit";
 import { LOOPS } from "./motions/loops";
 import { POSES } from "./poses";
@@ -13,7 +14,7 @@ const range = ([lo, hi]: readonly [number, number]) => `${lo}..${hi}`;
 
 /** What an AI has to know to write a scene. The numbers and names come from the code, so it is never behind. */
 export function aiGuide(): string {
-  const { arm, leg, head, torso, pose, camera, size, whole, wings, go } = RANGES;
+  const { arm, leg, head, torso, pose, camera, light, size, whole, wings, go } = RANGES;
   return `# toonpose: write a moving cartoon figure as JSON
 
 Answer with one JSON object and nothing else. No comments in the JSON. Leave out what is at its default.
@@ -22,11 +23,13 @@ Answer with one JSON object and nothing else. No comments in the JSON. Leave out
   "body": { "from": ${list(Object.keys(BODIES))}, "long": {...}, "wide": {...} },
   "outfit": ${list(Object.keys(OUTFITS))},
   "camera": { "around": ${range(camera.around)}, "above": ${range(camera.above)} },
+  "light": { "from": ${range(light.from)}, "above": ${range(light.above)}, "time": ${list(Object.keys(TIMES))} },
   "motion": { "seconds": number, "keys": [Key, ...], "props": [Prop, ...] }
 }
 
 body.long (${LONG.join(", ")}) and body.wide (${WIDE.join(", ")}) are factors: 1 changes nothing, ${range(size)}.
 camera.around: 0 is in front, 90 is at the figure's left side, 180 is behind.
+light gives everything a dark side and a real shadow on the ground. Leave it out for flat colours. from is seen on the picture: 0 is from the camera, -90 from the left, 90 from the right, 180 from behind. above is how high it stands, lower makes a longer shadow, and without it there is what fits the time.
 
 ## Key
 { "at": seconds, "over": seconds, "pose": Pose, "mood": Mood, "ease": Ease, "pass": true, "loop": Loop }

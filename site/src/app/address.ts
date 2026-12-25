@@ -4,7 +4,7 @@ import { LIBRARY, MOTIONS, OUTFITS, PAIRS, readScene } from "toonpose"
 import { FRAMES, type FrameName } from "./shot"
 import { readRow, rowOf, writeRow } from "./row"
 import type { State } from "./store"
-import { GROUP_OF, SPEEDS, bestAround, get, ownId, ownRow, set, useApp } from "./store"
+import { GROUP_OF, LIGHT_FROM, SPEEDS, bestAround, get, ownId, ownRow, set, useApp } from "./store"
 
 const has = <T extends object>(all: T, key: string): key is Extract<keyof T, string> => Object.hasOwn(all, key)
 
@@ -12,6 +12,7 @@ const has = <T extends object>(all: T, key: string): key is Extract<keyof T, str
 //   #jumps                          a kind of motion on the wall
 //   #backflip?body=real&frame=tall  a motion that comes with it
 //   #handshake?outfit2=sport        one for two people
+//   #wave?light=dusk&from=60       in a light
 //   #walk*3,backflip,wave           several in a row, a loop with its seconds
 //   #<the packed scene>?edit        one that was changed, or written by an AI
 const MOST = 400_000
@@ -63,6 +64,10 @@ export async function toHash(state: State): Promise<string> {
     if (pair && outfit2 !== "jacket") more.set("outfit2", outfit2)
     if (camera.around !== bestAround(state)) more.set("around", String(camera.around))
     if (camera.above !== 6) more.set("above", String(camera.above))
+    const { light } = scene
+    if (light) more.set("light", light.time ?? "day")
+    if (light && light.from !== LIGHT_FROM) more.set("from", String(light.from))
+    if (light?.above !== undefined) more.set("high", String(light.above))
     if (scene.props === false) more.set("props", "0")
   }
   return `#${isPlain ? name : await pack(scene)}${more.size ? `?${more}` : ""}`
@@ -74,7 +79,7 @@ async function open(hash: string) {
   const more = new URLSearchParams(query)
   const now = get()
   // A card says only the name: the body, the clothes and the picture stay as they are. With settings it is all as the link says.
-  const base = query ? { ...now, scene: { ...now.scene, body: { from: "toon" as const }, outfit: "tee" as const }, outfit2: "jacket" as const, view: { frame: "wide", isStill: false, speed: 1 } as State["view"] } : now
+  const base = query ? { ...now, scene: { ...now.scene, body: { from: "toon" as const }, light: undefined, outfit: "tee" as const }, outfit2: "jacket" as const, view: { frame: "wide", isStill: false, speed: 1 } as State["view"] } : now
   let scene: Scene | null
   let id: MotionName | null = null
   const pair: PairName | null = has(PAIRS, what) ? what : null
@@ -96,6 +101,7 @@ async function open(hash: string) {
       // Sizes somebody made for one do not fit the hands of two.
       body: more.has("body") ? { from: more.get("body") } : pair ? { from: base.scene.body.from } : base.scene.body,
       camera: { above: number("above", 6), around: number("around", best) },
+      light: more.has("light") ? { above: more.has("high") ? Number(more.get("high")) : undefined, from: number("from", LIGHT_FROM), time: more.get("light") } : base.scene.light,
       motion: { keys: [{ at: 0 }], seconds: 1 },
       outfit: more.get("outfit") ?? base.scene.outfit,
       ...(more.get("props") === "0" && { props: false }),

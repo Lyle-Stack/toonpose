@@ -97,6 +97,14 @@ describe("forAi", () => {
     expect(picture(0.7)).not.toBe(picture(0))
   })
 
+  test("the light is written out, with what is behind it", () => {
+    const text = textOf(sceneOf("wave", { light: { from: 60, time: "night" } }), "wave")
+    expect(text).toContain('light: {"from":60,"time":"night"}')
+    expect(run(text)(1)).toContain(`fill="${toonpose.TIMES.night.back}"`)
+    expect(run(text)(1)).toContain('data-part="shadow"')
+    expect(textOf(sceneOf("wave"), "wave")).not.toContain("light:")
+  })
+
   test("half the speed is the same picture at twice the time, and one that ends stays", () => {
     const [fast, slow] = [1, 0.5].map((speed) => run(textOf(sceneOf("backflip"), "backflip", { speed })))
     expect(slow!(1)).toBe(fast!(0.5))

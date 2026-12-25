@@ -37,7 +37,8 @@ export function headOfViews(views: Readonly<Record<number, HeadView>>, options: 
     const { chin, draw, top } = best.view;
     const k = seen.height / (chin[1] - top);
     const n = (v: number) => Math.round(v * 1000) / 1000;
-    return `<g transform="translate(${n(seen.neck[0])} ${n(seen.neck[1])}) rotate(${n(seen.roll)}) scale(${n(k * best.flip)} ${n(k)}) translate(${n(-chin[0])} ${n(-chin[1])})">${typeof draw === "string" ? draw : draw(seen)}</g>`;
+    const svg = `<g transform="translate(${n(seen.neck[0])} ${n(seen.neck[1])}) rotate(${n(seen.roll)}) scale(${n(k * best.flip)} ${n(k)}) translate(${n(-chin[0])} ${n(-chin[1])})">${typeof draw === "string" ? draw : draw(seen)}</g>`;
+    return seen.view.lamp?.over(svg, seen.body.head.width) ?? svg;
   };
 }
 

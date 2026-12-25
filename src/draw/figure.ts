@@ -8,6 +8,8 @@ import type { ArmBones, Bones, LegBones } from "../core/solve";
 import { HAND } from "../core/solve";
 import type { Head, Look } from "./head";
 import { LOOK, drawnHead, seenHead } from "./head";
+import type { Light } from "./light";
+import { litView, shadowOf, tinted } from "./light";
 import { around, between, cone, drawHand, evenly, segment, shoeDots, tube } from "./limb";
 import { naturalLimbs, naturalTrunk } from "./natural";
 import type { Outfit } from "./outfit";
@@ -17,8 +19,8 @@ import { beforeBox, overlaps, touches } from "./part";
 import { propParts } from "./props";
 import type { Ring } from "./shell";
 import { Shell } from "./shell";
-import type { Camera, Dot } from "./view";
-import { fill, hull, inked, isInside, line, smooth, stroke, viewOf } from "./view";
+import type { Camera, Dot, View } from "./view";
+import { fill, hull, inked, isInside, line, smooth, stroke } from "./view";
 import { wing } from "./wings";
 
 /** Cloth ends straight. */
@@ -38,35 +40,43 @@ export interface FigureOptions {
   props?: readonly Placed[];
   /** Thickness of the ink. */
   ink?: number;
+  /** Without it the colours are flat and there is no shadow on the ground. */
+  light?: Light;
 }
 
 /** How the trunk is seen: that decides what of the same body is before it. */
 interface Seen { isBelow: boolean; isBehind: boolean; isUp: (leg: Part) => boolean }
 
 /** The figure as SVG, standing on 0 0. The same bones give the same text. */
-export const drawFigure = (bones: Bones, options: FigureOptions): string => drawFigures([{ ...options, bones }], options.camera);
+export const drawFigure = (bones: Bones, options: FigureOptions): string => drawFigures([{ ...options, bones }], options.camera, options.light);
 
 /** Several in one picture. An arm of one can go around another one. */
-export function drawFigures(people: readonly (Omit<FigureOptions, "camera"> & { bones: Bones })[], camera: Camera): string {
-  const view = viewOf(camera);
-  const all = people.map(({ bones, ...options }) => partsOf(bones, { ...options, camera }));
+export function drawFigures(people: readonly (Omit<FigureOptions, "camera" | "light"> & { bones: Bones })[], camera: Camera, light?: Light): string {
+  const view = litView(camera, light);
+  const all = people.map(({ bones, ...options }) => partsOf(bones, options, view));
   if (all.length > 1) all.forEach(({ parts }, who) => parts.forEach((p) => (p.who = who)));
   // A joint is only closed over what is drawn already of the same one.
   const drawn = all.map(() => new Set<string>());
-  return all.map((one) => one.floor).join("") + inOrder(all.flatMap((one) => one.parts), all.map((one) => one.from), view.dot).map((part) => {
+  const floor = all.map((one) => one.floor).join("");
+  const figures = inOrder(all.flatMap((one) => one.parts), all.map((one) => one.from), view.dot).map((part) => {
     const own = drawn[part.who ?? 0]!;
     const svg = part.svg(own);
     own.add(part.id);
     return `<g data-part="${part.id}"${part.who === undefined ? "" : ` data-who="${part.who}"`}>${svg}</g>`;
   }).join("");
+  return light ? tinted(floor, light) + shadowOf(all.flatMap((one) => one.parts), view, light) + tinted(figures, light) : floor + figures;
 }
 
-function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: Seen; floor: string } {
+function partsOf(bones: Bones, options: Omit<FigureOptions, "camera">, view: View): { parts: Part[]; from: Seen; floor: string } {
   const { body, outfit, look = LOOK, mood = "calm", blink = 0, head = drawnHead } = options;
-  const view = viewOf(options.camera);
+  const { lamp } = view;
   const ink = options.ink ?? 5.5;
   /** What is left inside the ink. A very thin limb still has some colour. */
   const inside = (width: number) => Math.max(1.6, width - ink);
+  /** The dark side of a limb from `a` to `b`. Where two meet it is drawn once more at the end, or the round end of the other one covers it. */
+  const dark = (a: Vec, b: Vec, dots: readonly Dot[], width: number, color: string, more = "", goesOn?: "end") => lamp?.strip(unit(sub(b, a)), dots, width, color, more, goesOn) ?? "";
+  /** The limb itself without its ink, and its dark side. */
+  const flesh = (...limb: Parameters<typeof dark>) => stroke(line(limb[2]), limb[3], limb[4], limb[5]) + dark(...limb);
   const k = Math.max(0.8, body.torso / 100);
   const { top, bottom, shoes } = outfit;
   const parts: Part[] = [];
@@ -89,12 +99,12 @@ function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: S
     [0.9, S * 0.97, D * 0.95], [0.97, S * 0.8, D * 0.75], [1, S * 0.5, D * 0.5],
   ];
   const legs = [1, -1].map((side) => legWidth(body, side)[0] / 2);
-  const seat = Math.max(W, ...[1, -1].map((side) => hipX(body, side) + legWidth(body, side)[0] / 2 - 2));
+  const wide = Math.max(W, ...[1, -1].map((side) => hipX(body, side) + legWidth(body, side)[0] / 2 - 2));
   // Not further to the back than the legs, there is no line around it.
   const back = Math.min(low, Math.max(...legs) + 4);
   const natural = body.isNatural ? naturalTrunk({ body, bones, ink, k, outfit, skin: look.skin, view }) : null;
   const chest = natural?.chest ?? new Shell(torsoRings, T, bones.torso.at, bones.torso.turn, view);
-  const pelvis = natural?.pelvis ?? new Shell([[-0.14, seat * 0.86, back * 0.9], [0, seat * 0.97, back], [0.14, W * 0.9, back]], T, bones.pelvis.at, bones.pelvis.turn, view);
+  const pelvis = natural?.pelvis ?? new Shell([[-0.14, wide * 0.86, back * 0.9], [0, wide * 0.97, back], [0.14, W * 0.9, back]], T, bones.pelvis.at, bones.pelvis.turn, view);
   const neck = [mixVec(chest.at(0, 0.96, -99), chest.at(180, 0.96, -99), 0.5), add(bones.head.at, mul(sub(bones.head.at, bones.torso.at), 0.1))].map(view.dot);
   const { neckWidth } = body;
   parts.push({
@@ -104,8 +114,8 @@ function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: S
     id: "torso",
     outline: chest.outline,
     svg: (drawn) =>
-      (natural?.caps(drawn) ?? "") + stroke(line(neck), neckWidth + ink, INK) + stroke(line(neck), inside(neckWidth), look.skin) +
-      inked(smooth(evenly(chest.outline, 4 * k), true), top.color, INK, ink) + (natural?.joins(drawn) ?? "") + paintTop(top, chest, k),
+      (natural?.caps(drawn) ?? "") + stroke(line(neck), neckWidth + ink, INK) + stroke(line(neck), inside(neckWidth), lamp?.tone(look.skin) ?? look.skin) +
+      inked(smooth(evenly(chest.outline, 4 * k), true), top.color, INK, ink) + (natural?.joins(drawn) ?? "") + paintTop(top, chest, k) + (lamp?.veil(chest.outline) ?? ""),
   });
 
   const seen = seenHead({ blink, body, ink, look, mood }, bones.head, view);
@@ -140,14 +150,18 @@ function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: S
       outline: tube(ds, de, w1),
       svg: (drawn) => {
         let out = stroke(line([ds, de]), w1 + ink, INK);
-        if (drawn.has(`${name}Fore`)) out += stroke(line(near(de, dw, w2 * 0.55)), inside(w2), foreColor);
-        if (!upperSkin) return out + stroke(line([ds, de]), inside(w1), upperColor) + stripe(s, e, w1);
+        const other = [e, w, near(de, dw, w2 * 0.55), inside(w2), foreColor, "", "end"] as const;
+        const isOver = drawn.has(`${name}Fore`);
+        if (isOver) out += flesh(...other);
+        out += flesh(s, e, [ds, de], inside(w1), upperSkin ? look.skin : upperColor);
+        if (isOver) out += dark(...other);
+        if (!upperSkin) return out + stripe(s, e, w1);
         const cut = view.dot(mixVec(s, e, sleeve));
-        return out + stroke(line([ds, de]), inside(w1), look.skin) + stroke(line([ds, cut]), w1 + ink + 1, INK, BUTT) +
-          stroke(line([ds, ds]), inside(w1) + 1, upperColor) + stroke(line([ds, view.dot(mixVec(s, e, sleeve - (ink * 0.8) / body.upperArm))]), inside(w1) + 1, upperColor, BUTT);
+        return out + stroke(line([ds, cut]), w1 + ink + 1, INK, BUTT) +
+          flesh(s, e, [ds, ds], inside(w1) + 1, upperColor) + flesh(s, e, [ds, view.dot(mixVec(s, e, sleeve - (ink * 0.8) / body.upperArm))], inside(w1) + 1, upperColor, BUTT);
       },
     });
-    const hand = drawHand(a, body, look.skin, ink, view.dot);
+    const hand = drawHand(a, body, look.skin, ink, view);
     const tip = add(w, mul(a.fingers, HAND * body.hand * 0.6));
     parts.push({
       bones: [...between(e, w), tip],
@@ -158,9 +172,12 @@ function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: S
       svg: (drawn) => {
         const cuff = view.dot(mixVec(e, w, 1 - 3 / Math.max(6, len(sub(w, e)))));
         let out = hand.outline + stroke(line([de, dw]), w2 + ink, INK);
-        if (drawn.has(`${name}Upper`)) out += stroke(line(near(de, ds, w1 * 0.55)), inside(w1), upperSkin ? look.skin : upperColor);
-        if (sleeve >= 2) return out + stroke(line([de, cuff]), inside(w2), foreColor) + stripe(e, w, w2) + hand.outline + hand.fill + (top.cut === "suit" ? stroke(line([cuff, dw]), inside(w2) + 1, top.inner!) : "");
-        return out + stroke(line([de, dw]), inside(w2), foreColor) + hand.fill;
+        const other = [s, e, near(de, ds, w1 * 0.55), inside(w1), upperSkin ? look.skin : upperColor, "", "end"] as const;
+        const isOver = drawn.has(`${name}Upper`);
+        if (isOver) out += flesh(...other);
+        const joint = isOver ? dark(...other) : "";
+        if (sleeve >= 2) return out + flesh(e, w, [de, cuff], inside(w2), foreColor) + joint + stripe(e, w, w2) + hand.outline + hand.fill + (top.cut === "suit" ? flesh(e, w, [cuff, dw], inside(w2) + 1, top.inner!) : "");
+        return out + flesh(e, w, [de, dw], inside(w2), foreColor) + joint + hand.fill;
       },
     });
   };
@@ -186,13 +203,13 @@ function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: S
       outline: hull([...tube(dh, dn, w1), ...tube(dn, df, w2), ...shoe]),
       svg: () => {
         const out: string[] = [];
-        const lower = () => out.push(inked(smooth(hull([...shoe, ...sole]), true), shoes.sole, INK, ink * 0.9), fill(smooth(hull(shoe), true), shoes.color));
+        const lower = () => out.push(inked(smooth(hull([...shoe, ...sole]), true), shoes.sole, INK, ink * 0.9), fill(smooth(hull(shoe), true), shoes.color), lamp?.veil(hull([...shoe, ...sole])) ?? "");
         // Toes that come at the camera are in front of the leg.
         const isToward = dot(l.toes, view.near) > -0.2;
         if (!isToward) lower();
-        out.push(cone(dh, dn, w1 + ink, w2 + ink, INK), stroke(line([dn, cuff]), w2 + ink, INK), stroke(line([dn, cuff]), inside(w2), shin), cone(dh, dn, inside(w1), inside(w2), isShort ? look.skin : bottom.color));
+        out.push(cone(dh, dn, w1 + ink, w2 + ink, INK), stroke(line([dn, cuff]), w2 + ink, INK), flesh(n, f, [dn, cuff], inside(w2), shin), cone(dh, dn, inside(w1), inside(w2), isShort ? look.skin : bottom.color), lamp?.beads(unit(sub(n, h)), [[dh, w1], [dn, w2]], isShort ? look.skin : bottom.color, -ink) ?? "", dark(n, f, [dn, cuff], inside(w2), shin));
         // Shorts: straight at the end, and wider than the leg.
-        if (isShort) out.push(stroke(line([dh, hem]), w1 + ink + 3, INK, BUTT), stroke(line([dh, view.dot(mixVec(h, n, 0.68))]), inside(w1) + 3, bottom.color, BUTT));
+        if (isShort) out.push(stroke(line([dh, hem]), w1 + ink + 3, INK, BUTT), flesh(h, n, [dh, view.dot(mixVec(h, n, 0.68))], inside(w1) + 3, bottom.color, BUTT));
         if (bottom.stripe) {
           const o = mul(unit(cross(unit(sub(n, h)), l.hinge)), (-side * w1) / 2.4);
           if (dot(o, view.near) > -1) out.push(stroke(line([h, n, mixVec(n, f, 0.92)].map((v) => view.dot(add(v, o)))), 2.8 * k, bottom.stripe));
@@ -204,16 +221,18 @@ function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: S
   };
   if (natural) parts.push(...naturalLimbs({ body, bones, ink, k, outfit, skin: look.skin, view }, natural));
   else { leg("left", bones.leftLeg, 1); leg("right", bones.rightLeg, -1); }
+  // Under the shirt it is dark.
+  const seat = lamp?.tone(bottom.color) ?? bottom.color;
   parts.push({
     dots: [view.dot(bones.pelvis.at)],
     flesh: [{ points: around(pelvis, [-0.1, 0.1]), r: 0 }],
     hides: (v) => pelvis.hides(v),
     id: "pelvis",
     outline: pelvis.outline,
-    svg: (drawn) => natural ? (drawn.has("leftLeg") || drawn.has("rightLeg") ? "" : natural.hipsInk()) + natural.hips() : fill(smooth(pelvis.outline.filter((_, i) => i % 2 === 0), true), bottom.color, `stroke="${bottom.color}" stroke-width="1"`),
+    svg: (drawn) => natural ? (drawn.has("leftLeg") || drawn.has("rightLeg") ? "" : natural.hipsInk()) + natural.hips() : fill(smooth(pelvis.outline.filter((_, i) => i % 2 === 0), true), seat, `stroke="${seat}" stroke-width="1"`),
   });
 
-  if (bones.wings) parts.push(wing(bones, body, 1, ink, view.dot), wing(bones, body, -1, ink, view.dot));
+  if (bones.wings) parts.push(wing(bones, body, 1, ink, view), wing(bones, body, -1, ink, view));
   const things = propParts(options.props ?? [], body, view, ink);
   parts.push(...things.parts);
 

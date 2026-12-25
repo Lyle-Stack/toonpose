@@ -10,7 +10,7 @@ import { goTo, toHash } from "./address"
 import { copy } from "./copy"
 import { forAi, forAiTwo } from "./forAi"
 import { BODY, FRAME, GROUP, isZh, t } from "./i18n"
-import { Outfits } from "./LookPanel"
+import { LightRows, Outfits } from "./LookPanel"
 import { Choice } from "./Rows"
 import type { Step } from "./row"
 import { MOST_SECONDS, MOST_STEPS, rowOf, stepOf } from "./row"
@@ -192,6 +192,7 @@ function Settings() {
       </FieldSet>
       <Outfits outfit={scene.outfit} label={pair ? t("第一個人的衣服", "Clothes of the first one") : undefined} />
       {pair && <Outfits outfit={outfit2} label={t("第二個人的衣服", "Clothes of the second one")} onChange={(o) => set({ outfit2: o })} />}
+      <LightRows />
       {hasThings && (
         <FieldSet>
           <FieldLegend variant="label">{t("物件", "Things")}</FieldLegend>

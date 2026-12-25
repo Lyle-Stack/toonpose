@@ -30,6 +30,14 @@ export interface Pen {
 }
 type Drawn = ReadonlySet<string>;
 const SIDES = [["left", 1], ["right", -1]] as const;
+/** The dark side of several along one bone. Where two limbs meet it is drawn once more at the end, or the round end of the other one covers it. */
+const dark = (widths: readonly (readonly [number, number])[], a: Vec, b: Vec, view: View, color: string, ink: number, flat?: { start?: boolean; end?: boolean }, goesOn?: "start" | "end"): string =>
+  view.lamp?.beads(unit(sub(b, a)), beads(widths, a, b, view), color, -ink, flat, goesOn) ?? "";
+/** The limb itself without its ink, and its dark side. */
+const flesh = (...limb: Parameters<typeof dark>): string => {
+  const [widths, a, b, view, color, ink, flat] = limb;
+  return taper(beads(widths, a, b, view), color, -ink, flat) + dark(...limb);
+};
 /** From here on a limb has ink of its own. */
 const OPEN = 0.22;
 
@@ -95,7 +103,8 @@ export function naturalTrunk({ body, bones, ink, outfit, view }: Pen) {
       const to = chest.at(side * 90, 0.84, -S * 0.4);
       return taper([[view.dot(s), inside(ink, upper[0][1])], [view.dot(to), inside(ink, upper[0][1]) * 0.8]], outfit.top.color);
     }).join(""),
-    hips: () => fill(round, outfit.bottom.color),
+    // Under the shirt it is dark.
+    hips: () => fill(round, view.lamp?.tone(outfit.bottom.color) ?? outfit.bottom.color),
     hipsInk: () => stroke(round, ink, INK),
     cap,
   };
@@ -119,7 +128,7 @@ function armParts({ body, ink, k, outfit, skin, view }: Pen, trunk: ReturnType<t
     const o = unit(cross(unit(sub(b0, a0)), a.hinge));
     return dot(o, view.near) * side < -0.15 ? "" : stroke(line([view.dot(add(a0, mul(o, side * wide * 0.4))), view.dot(add(b0, mul(o, side * end * 0.4)))]), 2.6 * k, top.accent!);
   };
-  const hand = drawHand(a, body, skin, ink, view.dot);
+  const hand = drawHand(a, body, skin, ink, view);
   const tip = add(w, mul(a.fingers, HAND * body.hand * 0.6));
   return [{
     bones: between(s, e), dots: segment(ds, de), flesh: [{ points: [s, e], r: upper[1][1] / 2 }], id: `${name}Upper`, outline: tube(ds, de, upper[0][1], upper[2][1]),
@@ -127,12 +136,13 @@ function armParts({ body, ink, k, outfit, skin, view }: Pen, trunk: ReturnType<t
       // Whoever comes second goes on into the other at the elbow.
       const isOver = drawn.has(`${name}Fore`);
       let out = (drawn.has("torso") ? "" : trunk.cap(name, side)) + taper(beads(from(OPEN, upper), s, e, view), INK, ink, { start: true });
-      out += taper(beads(upper, s, e, view), isShort ? skin : top.color, -ink);
-      if (isOver) out += taper(beads(upTo(OPEN, fore), e, w, view), foreColor, -ink);
+      const own = [upper, s, e, view, isShort ? skin : top.color, ink] as const;
+      out += flesh(...own);
+      if (isOver) out += flesh(upTo(OPEN, fore), e, w, view, foreColor, ink, {}, "end") + dark(...own);
       if (!isShort) return out + stripe(s, e, upper[0][1], upper[2][1]);
       const [hem, more] = [mixVec(s, e, sleeve), 3];
       const cloth = [[0, upper[0][1]], [1, upper[1][1] + more]] as const;
-      return out + taper(beads(from(OPEN / sleeve, cloth), s, hem, view), INK, ink, { end: true, start: true }) + taper(beads(upTo(1 - (ink * 0.8) / (body.upperArm * sleeve), cloth), s, hem, view), top.color, -ink, { end: true });
+      return out + taper(beads(from(OPEN / sleeve, cloth), s, hem, view), INK, ink, { end: true, start: true }) + flesh(upTo(1 - (ink * 0.8) / (body.upperArm * sleeve), cloth), s, hem, view, top.color, ink, { end: true });
     },
   }, {
     bones: [...between(e, w), tip], dots: [...segment(de, dw), view.dot(tip)], flesh: [{ points: [mixVec(e, w, 0.5), w, tip], r: fore[1][1] / 2 }], id: `${name}Fore`,
@@ -140,15 +150,16 @@ function armParts({ body, ink, k, outfit, skin, view }: Pen, trunk: ReturnType<t
     svg: (drawn) => {
       const isOver = drawn.has(`${name}Upper`);
       const long = Math.max(6, len(sub(w, e)));
-      const joint = isOver ? taper(beads(from(1 - OPEN, upper), s, e, view), foreColor, -ink) : "";
+      const joint = isOver ? flesh(from(1 - OPEN, upper), s, e, view, foreColor, ink, {}, "start") : "";
       const shape = taper(beads(fore, e, w, view), INK, ink);
-      const flesh = taper(beads(fore, e, w, view), foreColor, -ink) + joint;
-      if (isShort) return hand.outline + shape + flesh + hand.fill;
+      const skinned = flesh(fore, e, w, view, foreColor, ink) + joint + (joint && dark(fore, e, w, view, foreColor, ink));
+      if (isShort) return hand.outline + shape + skinned + hand.fill;
       // The cuff is over the hand.
       const cuff = 1 - 3 / long;
+      const sleeved = [upTo(top.cut === "suit" ? cuff - 4 / long : cuff, fore), e, w, view, foreColor, ink, { end: true }] as const;
       return hand.outline + hand.fill + taper(beads(fore, e, w, view), INK, ink, { end: true }) +
-        (top.cut === "suit" ? taper(beads(upTo(cuff, fore), e, w, view), top.inner!, -ink, { end: true }) : "") +
-        taper(beads(upTo(top.cut === "suit" ? cuff - 4 / long : cuff, fore), e, w, view), foreColor, -ink, { end: true }) + joint + stripe(e, w, fore[0][1], fore[2][1]);
+        (top.cut === "suit" ? flesh(upTo(cuff, fore), e, w, view, top.inner!, ink, { end: true }) : "") +
+        flesh(...sleeved) + joint + (joint && dark(...sleeved)) + stripe(e, w, fore[0][1], fore[2][1]);
     },
   }];
 }
@@ -169,28 +180,28 @@ function legPart({ body, ink, k, outfit, skin, view }: Pen, trunk: ReturnType<ty
     // Before the shirt it comes out from under the hem, with a line across.
     const root = isOut ? 0.24 : 0;
     const flat = { start: isOut };
-    const own = isOut ? from(root, thigh) : thigh;
-    let out = taper(beads(isOut ? from(root - ink / body.thigh, thigh) : from(OPEN * 0.6, thigh), h, n, view), INK, ink, { start: true }) + taper(beads(own, h, n, view), color, -ink, flat);
-    if (isOver) out += taper(beads(upTo(OPEN, shin), n, f, view), color, -ink);
+    const own = [isOut ? from(root, thigh) : thigh, h, n, view, color, ink, flat] as const;
+    let out = taper(beads(isOut ? from(root - ink / body.thigh, thigh) : from(OPEN * 0.6, thigh), h, n, view), INK, ink, { start: true }) + flesh(...own);
+    if (isOver) out += flesh(upTo(OPEN, shin), n, f, view, color, ink, {}, "end") + dark(...own);
     if (isShort) {
       const cloth = [[0, w1 * 1.04], [1, w1 * 0.98 + 3]] as const;
       const hem = mixVec(h, n, 0.62);
       const [start, end] = [root / 0.62, 1 - (ink * 0.8) / (body.thigh * 0.62)];
-      out += taper(beads(from(isOut ? start - ink / (body.thigh * 0.62) : OPEN, cloth), h, hem, view), INK, ink, { end: true, start: true }) + taper(beads(isOut ? from(start, upTo(end, cloth)) : upTo(end, cloth), h, hem, view), bottom.color, -ink, { end: true, ...flat });
+      out += taper(beads(from(isOut ? start - ink / (body.thigh * 0.62) : OPEN, cloth), h, hem, view), INK, ink, { end: true, start: true }) + flesh(isOut ? from(start, upTo(end, cloth)) : upTo(end, cloth), h, hem, view, bottom.color, ink, { end: true, ...flat });
     }
     return out;
   };
   const shins = (isOver: boolean) => {
-    const own = isShort ? shin : upTo(cuff, shin);
-    return taper(beads(own, n, f, view), INK, ink, { end: !isShort }) + taper(beads(isShort ? shin : upTo(cuff - (ink * 0.5) / body.shin, shin), n, f, view), color, -ink, { end: !isShort }) +
-      (isOver ? taper(beads(from(1 - OPEN, thigh), h, n, view), color, -ink) : "");
+    const own = [isShort ? shin : upTo(cuff - (ink * 0.5) / body.shin, shin), n, f, view, color, ink, { end: !isShort }] as const;
+    return taper(beads(isShort ? shin : upTo(cuff, shin), n, f, view), INK, ink, { end: !isShort }) + flesh(...own) +
+      (isOver ? flesh(from(1 - OPEN, thigh), h, n, view, color, ink, {}, "start") + dark(...own) : "");
   };
   return {
     bones: between(h, n).slice(1), dots: segment(dh, dn).slice(1),
     flesh: [{ points: [h, n], r: w1 / 2 }, { points: [mixVec(n, f, 0.25), f, add(f, mul(l.toes, 14 * body.foot))], r: w2 / 2 }],
     id: `${name}Leg`, outline: hull([...tube(dh, dn, w1, thigh[2][1]), ...tube(dn, df, w2), ...shoe]),
     svg: (drawn) => {
-      const lower = inked(smooth(hull([...shoe, ...sole]), true), shoes.sole, INK, ink * 0.9) + fill(smooth(hull(shoe), true), shoes.color);
+      const lower = inked(smooth(hull([...shoe, ...sole]), true), shoes.sole, INK, ink * 0.9) + fill(smooth(hull(shoe), true), shoes.color) + (view.lamp?.veil(hull([...shoe, ...sole])) ?? "");
       const isToward = dot(l.toes, view.near) > -0.2;
       // The shin is over the thigh when it is nearer.
       const isShinOver = df[2] >= dh[2] - 6;

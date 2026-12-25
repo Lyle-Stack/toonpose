@@ -8,6 +8,8 @@ import type { FrameName } from "./shot"
 
 export type Page = "wall" | "scene" | "edit"
 export const SPEEDS = [1, 0.5, 0.25] as const
+/** The light begins on the left of the picture, a little to the front. */
+export const LIGHT_FROM = -60
 /** How it is looked at. None of this is in the JSON of the scene. */
 export interface View {
   frame: FrameName

@@ -101,9 +101,10 @@ export const drawnHead: Head = ({ base, blink, body, hair, ink, look, mood, skul
     });
     const shape = hull([-5, -4, -2, 0, 2, 4, 5].flatMap((t) => oval(Math.sqrt(1 - (t / 6) ** 2), t)));
     const isNear = dot(rotate(q, [side, 0, 0.1]), view.near) > 0;
-    return { isNear, svg: inked(smooth(shape, true), look.skin, INK, ink) + (dot(rotate(q, [side * 0.8, 0, 0.6]), view.near) > 0.3 ? stroke(smooth(oval(0.5, 4).slice(9, 16)), w(3), INK, 'opacity=".45"') : "") };
+    return { isNear, svg: inked(smooth(shape, true), view.lamp?.face(look.skin, rotate(q, [side, 0, 0])) ?? look.skin, INK, ink) + (dot(rotate(q, [side * 0.8, 0, 0.6]), view.near) > 0.3 ? stroke(smooth(oval(0.5, 4).slice(9, 16)), w(3), INK, 'opacity=".45"') : "") };
   };
   const ears = [ear(1), ear(-1)];
+  const veil = view.lamp?.veil(skull.outline) ?? "";
 
   const face: string[] = [];
   const mark = (d: string, width_: number, more = "", color = INK) => { if (d) face.push(stroke(d, w(width_), color, more)); };
@@ -186,7 +187,7 @@ export const drawnHead: Head = ({ base, blink, body, hair, ink, look, mood, skul
   return (
       ears.filter((e) => !e.isNear).map((e) => e.svg).join("") +
       inked(smooth(skull.outline.filter((_, i) => i % 2 === 0), true), look.skin, INK, ink) +
-      face.join("") + noseSvg + hairSvg +
+      face.join("") + noseSvg + hairSvg + veil +
       ears.filter((e) => e.isNear).map((e) => e.svg).join("")
   );
 };

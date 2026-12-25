@@ -22,6 +22,7 @@ export function propParts(props: readonly Placed[], body: Body, view: View, ink:
     for (const part of parts.slice(from)) {
       const { svg } = part;
       part.svg = (drawn) => faded(svg(drawn));
+      part.seen = seen;
     }
     return faded(flat);
   }).join("");

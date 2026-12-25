@@ -16,6 +16,8 @@ export interface Part {
   dots: Dot[];
   outline: Dot[];
   svg: (drawn: ReadonlySet<string>) => string;
+  /** Below 1 while it comes or goes. */
+  seen?: number;
   /** Where it is in space, next to a box. A leg is two groups: the thigh lies on a seat, the shin hangs before it. */
   flesh: readonly Flesh[];
   /** It is a box. Then what is on the far side of one of its faces is easy to tell. */

@@ -1,4 +1,4 @@
-import type { BodyName, GroupName, Handle, LONG, LoopName, OutfitName, PairGroupName, Problem, WIDE } from "toonpose"
+import type { BodyName, GroupName, Handle, LONG, LoopName, OutfitName, PairGroupName, Problem, TimeOfDay, WIDE } from "toonpose"
 import { LIBRARY, LOOPS } from "toonpose"
 import type { FrameName } from "./shot"
 
@@ -15,6 +15,7 @@ export const OUTFIT: Names<OutfitName> = {
   jacket: t("外套", "Jacket"), tee: t("短袖", "T-shirt"), longSleeve: t("長袖", "Long sleeve"),
   blackSuit: t("黑西裝", "Black suit"), whiteSuit: t("白西裝", "White suit"), sport: t("運動服", "Sport"),
 }
+export const TIME: Names<TimeOfDay> = { day: t("白天", "Day"), dusk: t("黃昏", "Dusk"), night: t("夜晚", "Night") }
 export const GROUP: Names<GroupName | "pairs"> = {
   walks: t("走路跑步", "Walk, run"), jumps: t("跳躍", "Jump"), rolls: t("翻滾空翻", "Roll, flip"), fights: t("武術與打鬥", "Fight"), heroes: t("遊戲與英雄", "Game, hero"), sky: t("天空", "Sky"),
   balls: t("球類", "Ball"), gym: t("健身體操", "Gym"), office: t("辦公室", "Office"), life: t("日常生活", "Daily life"), feelings: t("情緒手勢", "Feelings"),

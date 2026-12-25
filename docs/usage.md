@@ -50,6 +50,7 @@ const svg = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.tee, 
 | 鏡頭不動，人物走過畫面 | [`walk-across.ts`](../examples/walk-across.ts) |
 | 改現成的動作：邊走邊揮手、放慢、換表情 | [`change.ts`](../examples/change.ts) |
 | 把幾個動作接成一段 | [`chain.ts`](../examples/chain.ts) |
+| 打光：白天、黃昏、夜晚，光從哪邊來 | [`light.ts`](../examples/light.ts) |
 | 兩個人一起做的動作 | [`two.ts`](../examples/two.ts) |
 | 用 JSON 寫自己的動作，並檢查錯誤 | [`own-motion.ts`](../examples/own-motion.ts) |
 | 換身材、衣服顏色、自己的頭 | [`own-look.ts`](../examples/own-look.ts) |
@@ -73,6 +74,24 @@ const svg = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.tee, 
 ## 物件
 
 有些動作帶著椅子、球、手機。`propsAt` 給那一瞬間的物件，放進 `drawFigure` 的 `props`。不放就只畫人。物件會照身材自動縮放。物件寫了 `during: [從, 到]` 就只在那幾秒出現。
+
+## 光線
+
+```ts
+import { TIMES } from "toonpose";
+
+const light = { from: -60, time: "dusk" } as const;
+drawFigure(bones, { body, camera, mood, outfit, light });
+drawFigures(people, camera, light); // 兩個人共用一個光
+// 背景底色用 TIMES.dusk.back，墨線在上面才看得清楚
+```
+
+- 不寫 `light` 就是平塗，地上也沒有影子。
+- `from` 照畫面算，不管人物朝哪裡、鏡頭在哪裡：0 從鏡頭這邊來，-90 從畫面左邊，90 從右邊，180 從背後（背光）。
+- `time`：`day`、`dusk`、`night`，不寫是白天。決定整體色調和暗面的深淺。
+- `above`：光有多高，12 到 88 度。越低影子越長，不寫就用適合那個時間的高度。
+- 有光就會自動畫出地上的影子，不要再自己加橢圓。影子可能比 `frameOf` 的範圍長，超出畫面的部分會被切掉。
+- `headOfViews` 的頭和圖片檔也會跟著變暗、變色。自己寫的 `Head` 函式只會變色，要暗面可以用 `seen.view.lamp`。
 
 ## 改動作
 

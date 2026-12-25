@@ -8,6 +8,7 @@ export { solve, type Bones } from "./core/solve";
 export { follow, frameAt, frameOf, framePair, type Frame } from "./draw/frame";
 export { drawFigure, drawFigures, type FigureOptions } from "./draw/figure";
 export { LOOK, drawnHead, type Head, type Look, type SeenHead } from "./draw/head";
+export { TIMES, type Light, type TimeOfDay } from "./draw/light";
 export { OUTFITS, type Outfit } from "./draw/outfit";
 export { viewOf, type Camera } from "./draw/view";
 export { LOOPS } from "./motions/loops";

@@ -1,10 +1,10 @@
 import type { Body } from "../core/body";
 import type { Vec } from "../core/math";
-import { add, cross, mix, mixVec, mul } from "../core/math";
+import { add, clamp, cross, mix, mixVec, mul } from "../core/math";
 import type { ArmBones, LegBones } from "../core/solve";
 import { INK } from "./outfit";
 import type { Shell } from "./shell";
-import type { Dot } from "./view";
+import type { Dot, View } from "./view";
 import { fill, hull, line, stroke } from "./view";
 
 /** Points on a round part. */
@@ -41,7 +41,7 @@ export function taper(beads: readonly Bead[], color: string, more = 0, flat: { s
 }
 
 /** Palm and fingers are tubes in space, so a hand seen from its edge is thin. */
-export function drawHand(a: ArmBones, body: Body, skin: string, ink: number, dotOf: (v: Vec) => Dot) {
+export function drawHand(a: ArmBones, body: Body, skin: string, ink: number, { dot: dotOf, lamp }: View) {
   const s = body.hand;
   const wrist = a.points[2];
   const put = (along: number, across: number, up = 0): Vec =>
@@ -64,9 +64,17 @@ export function drawHand(a: ArmBones, body: Body, skin: string, ink: number, dot
   const paths = tubes.map((t) => ({ d: line(t.points.map(dotOf)), width: t.width * s }));
   // Lines between the fingers.
   const gaps = shape === "open" ? "" : [-3.5, 0, 3.5].map((c) => stroke(line([put(12, c, isFist ? 4 : 1), put(isFist ? 14 : 19, c, isFist ? 4 : 2.5)].map(dotOf)), 1.6 * s, INK, 'opacity=".55"')).join("");
+  /** All fingers dark, and over that all of them light and a little to that side: then only the edge of the whole hand is dark. */
+  const lit = () => {
+    const { off, share } = lamp!.side();
+    const thin = Math.min(share, 0.32);
+    const by = (thin * s) / (2 * Math.max(0.01, 1 - share));
+    const color = lamp!.tone(skin, clamp((share - 0.32) * 2.2, 0, 1));
+    return tubes.map(({ points, width }) => stroke(line(points.map(dotOf).map(([x, y, z]): Dot => [x - off[0] * width * by, y - off[1] * width * by, z])), width * s * (1 - thin), color)).join("");
+  };
   return {
     dots: tubes.flatMap((t) => t.points.map(dotOf)),
-    fill: paths.map((p) => stroke(p.d, p.width, skin)).join("") + gaps,
+    fill: paths.map((p) => stroke(p.d, p.width, lamp ? lamp.tone(skin) : skin)).join("") + (lamp ? lit() : "") + gaps,
     outline: paths.map((p) => stroke(p.d, p.width + ink * 1.5, INK)).join(""),
   };
 }

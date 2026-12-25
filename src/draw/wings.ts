@@ -1,17 +1,17 @@
 import type { Body } from "../core/body";
 import type { Vec } from "../core/math";
-import { RAD, add, mix, mixVec, mul, rotate, unit } from "../core/math";
+import { RAD, add, cross, dot, mix, mixVec, mul, rotate, unit } from "../core/math";
 import type { Bones } from "../core/solve";
 import { INK } from "./outfit";
 import type { Part } from "./part";
-import type { Dot } from "./view";
+import type { Dot, View } from "./view";
 import { hull, line, smooth, stroke } from "./view";
 
 const COUNT = 9;
 const [WHITE, EDGE] = ["#ffffff", "#cfd3d6"];
 
 /** A wing: an arm of two bones on the back, with feathers that open like a fan. */
-export function wing(bones: Bones, body: Body, side: 1 | -1, ink: number, dotOf: (v: Vec) => Dot): Part {
+export function wing(bones: Bones, body: Body, side: 1 | -1, ink: number, { dot: dotOf, lamp, near }: View): Part {
   const { open, flap, raise } = bones.wings!;
   const long = (body.torso + body.head.height * 0.45) * 1.05;
   const [f, r] = [flap * RAD, raise * RAD];
@@ -36,6 +36,9 @@ export function wing(bones: Bones, body: Body, side: 1 | -1, ink: number, dotOf:
   const dots = feathers.map(([a, b]) => [dotOf(a), dotOf(b)] as [Dot, Dot]);
   const width = long * 0.13;
   const round = (p: Dot): Dot[] => Array.from({ length: 8 }, (_, i) => [p[0] + (Math.cos((i / 4) * Math.PI) * width) / 2, p[1] + (Math.sin((i / 4) * Math.PI) * width) / 2, p[2]]);
+  // It is flat: the side that is seen is in the light, or it is not.
+  const flat = rotate(bones.torso.turn, cross(out, up));
+  const [white, edge] = [WHITE, EDGE].map((c) => lamp?.face(c, unit(mul(flat, Math.sign(dot(flat, near)) || 1))) ?? c) as [string, string];
   return {
     dots: [...arm, ...dots.map(([, b]) => b)],
     flesh: [{ points: [...spaceArm, ...feathers.map(([, b]) => b)], r: width / 2 }],
@@ -43,6 +46,6 @@ export function wing(bones: Bones, body: Body, side: 1 | -1, ink: number, dotOf:
     outline: hull(dots.flat().flatMap(round)),
     svg: () =>
       dots.map((d) => stroke(line(d), width + ink, INK)).join("") + stroke(smooth(arm), width * 0.88 + ink, INK) +
-      [...dots].reverse().map((d) => stroke(line(d), width + 1.2, EDGE) + stroke(line(d), width - 2, WHITE)).join("") + stroke(smooth(arm), width * 0.88, WHITE),
+      [...dots].reverse().map((d) => stroke(line(d), width + 1.2, edge) + stroke(line(d), width - 2, white)).join("") + stroke(smooth(arm), width * 0.88, white),
   };
 }

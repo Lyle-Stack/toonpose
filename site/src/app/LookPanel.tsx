@@ -1,10 +1,10 @@
-import type { BodyName, OutfitName } from "toonpose"
+import type { BodyName, OutfitName, TimeOfDay } from "toonpose"
 import { LONG, WIDE } from "toonpose"
 import { Button } from "@/components/ui/button"
 import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
-import { BODY, LENGTH, OUTFIT, WIDTH, t } from "./i18n"
+import { BODY, LENGTH, OUTFIT, TIME, WIDTH, t } from "./i18n"
 import { Choice, NumberRow } from "./Rows"
-import { edit, useApp } from "./store"
+import { LIGHT_FROM, edit, useApp } from "./store"
 
 export function LookPanel() {
   const { body, outfit } = useApp((s) => s.scene)
@@ -15,6 +15,7 @@ export function LookPanel() {
   return (
     <FieldGroup>
       <Outfits outfit={outfit} />
+      <LightRows />
       <FieldSet>
         <FieldLegend variant="label">{t("身材", "Body")}</FieldLegend>
         <Choice<BodyName> label={t("身材", "Body")} value={body.from} names={BODY} onChange={(from) => edit({ body: { ...body, from } }, "body")} />
@@ -33,6 +34,29 @@ export function LookPanel() {
       </FieldSet>
       <Button variant="outline" size="sm" className="self-start" onClick={() => edit({ body: { from: body.from } }, "sizes")}>{t("長短、胖瘦還原", "Reset the sizes")}</Button>
     </FieldGroup>
+  )
+}
+const SIDES = { left: t("左邊", "Left"), front: t("前面", "Front"), right: t("右邊", "Right"), back: t("背後", "Behind") }
+const FROM = { back: 160, front: 0, left: LIGHT_FROM, right: -LIGHT_FROM }
+export function LightRows() {
+  const light = useApp((s) => s.scene.light)
+  const side = (Object.keys(FROM) as (keyof typeof FROM)[]).find((k) => FROM[k] === light?.from)
+  const names = { off: t("不打光", "None"), ...TIME }
+  // One that somebody put higher or lower by hand stays so only as long as it is the same time.
+  const change = (to: keyof typeof names) => edit({ light: to === "off" ? undefined : { from: light?.from ?? LIGHT_FROM, time: to satisfies TimeOfDay } }, "light")
+  return (
+    <>
+      <FieldSet>
+        <FieldLegend variant="label">{t("光線", "Light")}</FieldLegend>
+        <Choice label={t("光線", "Light")} value={light ? (light.time ?? "day") : "off"} names={names} onChange={change} />
+      </FieldSet>
+      {light && (
+        <FieldSet>
+          <FieldLegend variant="label">{t("光從哪邊來", "The light comes from")}</FieldLegend>
+          <Choice<string> label={t("光從哪邊來", "The light comes from")} value={side ?? ""} names={SIDES} onChange={(to) => edit({ light: { ...light, from: FROM[to as keyof typeof FROM] } }, "light")} />
+        </FieldSet>
+      )}
+    </>
   )
 }
 export function Outfits({ outfit, label = t("衣服", "Clothes"), onChange = (o) => edit({ outfit: o }, "outfit") }: { outfit: OutfitName; label?: string; onChange?: (outfit: OutfitName) => void }) {

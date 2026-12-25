@@ -1,5 +1,6 @@
 import type { Vec } from "../core/math";
 import { RAD } from "../core/math";
+import type { Lamp } from "./light";
 
 export interface Camera {
   /** Where it stands: 0 in front, 90 at the world's left of a figure that looks to the front. */
@@ -13,6 +14,8 @@ export interface View {
   dot: (v: Vec) => Dot;
   /** Toward the camera. */
   near: Vec;
+  /** Only when there is a light. */
+  lamp?: Lamp;
 }
 export function viewOf({ around, above }: Camera): View {
   const [s, c] = [Math.sin(around * RAD), Math.cos(around * RAD)];

@@ -1,5 +1,5 @@
 import type { Camera, MotionName, OutfitName, PairName, Scene } from "toonpose"
-import { PAIRS, writeScene } from "toonpose"
+import { PAIRS, TIMES, writeScene } from "toonpose"
 import type { Shot } from "./shot"
 
 interface Common {
@@ -34,20 +34,25 @@ function clockOf({ scene: { motion }, shot, speed }: Common, length = "motion.se
 }
 const lengthOf = ({ motion }: Scene, t: Say) => `${motion.seconds} ${t("秒", "s")}, ${motion.loop ? t("一直循環", "goes on for ever") : t("播一次，停在最後的姿勢", "plays once and stays on the last pose")}`
 /** How it is looked at, the same for one and for two. */
-function settings({ isGoing, scene: { camera }, shot, size, speed }: Common, things: readonly string[], follow: string, t: Say): string {
+function settings({ isGoing, scene: { camera, light }, shot, size, speed }: Common, things: readonly string[], follow: string, t: Say): string {
   return `- ${t("畫面", "Picture")}: ${size.join(" × ")}
 - ${t("角度", "Angle")}: around ${camera.around}, above ${camera.above}
 - ${t("鏡頭", "Camera")}: ${!isGoing ? t("不動，人物留在原地", "stands still, and so does the figure") : shot.still ? t("不動，人物走過畫面", "stands still, the figure goes past it") : t(`跟著人物，背景要往反方向移動 ${follow}()`, `goes with the figure; move the background the other way by ${follow}()`)}
 - ${t("速度", "Speed")}: ${speed}×
+- ${t("光線", "Light")}: ${light ? `${light.time ?? "day"}, from ${light.from}${light.above === undefined ? "" : `, above ${light.above}`} ${t("（照畫面算：-90 從左邊，90 從右邊，180 從背後）", "(on the picture: -90 from the left, 90 from the right, 180 from behind)")}` : t("不打光", "none")}
 - ${t("物件", "Things")}: ${things.join(", ") || t("沒有", "none")}
 - ${t("套件", "Package")}: ${REPO}${t("，先看 docs/usage.md（安裝、鏡頭、改動作）。所有動作在 docs/motions.md，範例在 examples/。", ". Read docs/usage.md first (install, camera, changing a motion). All motions are in docs/motions.md, examples in examples/.")}`
 }
 
+/** Written out where it is used, and what is behind the figure in it. */
+const lightOf = ({ scene: { light }, shot: { box: [x, y, w, h] } }: Common) =>
+  light ? { back: `<rect x="${short(x)}" y="${short(y)}" width="${short(w)}" height="${short(h)}" fill="${TIMES[light.time ?? "day"].back}"/>`, written: JSON.stringify(light) } : { back: "", written: "" }
 /** What another AI or programmer needs to put exactly this in a film: in words, and as code that runs. */
 export function forAi(wanted: Wanted): string {
   const { scene, id, name, row, shot, size, isZh } = wanted
   const t = sayIn(isZh)
   const { motion, outfit, body } = scene
+  const light = lightOf(wanted)
   const camera: Camera = { above: scene.camera.above, around: scene.camera.around }
   const hasOwnSizes = [body.long, body.wide].some((sizes) => sizes && Object.keys(sizes).length > 0)
   const isOwn = !(id || row) || hasOwnSizes
@@ -81,8 +86,8 @@ export function pictureAt(seconds: number): string {
   const at = travel(motion, body, time);
   const eye = ${eye};
   const [x, y] = viewOf(camera).dot([at[0] - eye[0], 0, at[2] - eye[2]]);
-  const figure = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.${outfit}${things.length ? ", props: propsAt(motion, body, time)" : ""} });
-  return \`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" viewBox="${shot.box.map(short).join(" ")}"><g transform="translate(\${x} \${y})">\${figure}</g></svg>\`;
+  const figure = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.${outfit}${things.length ? ", props: propsAt(motion, body, time)" : ""}${light.written && `, light: ${light.written}`} });
+  return \`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" viewBox="${shot.box.map(short).join(" ")}">${light.back}<g transform="translate(\${x} \${y})">\${figure}</g></svg>\`;
 }
 \`\`\`
 `
@@ -93,6 +98,7 @@ export function forAiTwo(wanted: WantedTwo): string {
   const { scene, id, name, outfit2, shot, size, isZh } = wanted
   const t = sayIn(isZh)
   const { camera, body, outfit } = scene
+  const light = lightOf(wanted)
   const pair = PAIRS[id]
   const hasProps = scene.props !== false
   const things = hasProps ? [...new Set([pair, pair.a, pair.b].flatMap(({ props }) => props?.map((p) => p.is) ?? []))] : []
@@ -114,7 +120,7 @@ export function pictureAt(seconds: number): string {
   const people = pairAt(pair, [body, body], time).map(({ bones, mood, blink${things.length ? ", props" : ""} }, i) => ({ body, bones, mood, blink, outfit: i === 0 ? OUTFITS.${outfit} : OUTFITS.${outfit2}${things.length ? ", props" : ""} }));
   const eye = ${shot.still ? `[${shot.still.map(short).join(", ")}]` : "followPair(pair, [body, body], time)"};
   const [x, y] = viewOf(camera).dot([-eye[0], 0, -eye[2]]);
-  return \`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" viewBox="${shot.box.map(short).join(" ")}"><g transform="translate(\${x} \${y})">\${drawFigures(people, camera)}</g></svg>\`;
+  return \`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" viewBox="${shot.box.map(short).join(" ")}">${light.back}<g transform="translate(\${x} \${y})">\${drawFigures(people, camera${light.written && `, ${light.written}`})}</g></svg>\`;
 }
 \`\`\`
 `

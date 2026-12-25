@@ -7,6 +7,8 @@ import type { Arm, Hand, Leg, Pose, Spot, Touch } from "./core/pose";
 import type { Prop, Stop } from "./core/props";
 import { ANCHORS, HOLDERS, PROPS } from "./core/props";
 import { LIMITS } from "./core/pose";
+import type { Light, TimeOfDay } from "./draw/light";
+import { TIMES } from "./draw/light";
 import { OUTFITS } from "./draw/outfit";
 import type { Camera } from "./draw/view";
 import { LOOPS } from "./motions/loops";
@@ -20,6 +22,8 @@ export interface Scene {
   body: { from: BodyName } & Change;
   outfit: OutfitName;
   camera: Camera;
+  /** Without it the colours are flat. */
+  light?: Light;
   /** `false` leaves out all things around the figure. */
   props?: boolean;
 }
@@ -41,6 +45,7 @@ export const RANGES = {
   arm: { bend: LIMITS.arm.bend, lift: LIMITS.arm.lift, reach: [0, 1], roll: LIMITS.arm.roll, toward: LIMITS.arm.toward, twist: LIMITS.arm.twist, wrist: LIMITS.arm.wrist },
   camera: { above: [-10, 35], around: [-360, 360] },
   head: LIMITS.head,
+  light: { above: [12, 88], from: [-360, 360] },
   leg: { bend: LIMITS.leg.bend, foot: [-90, 90], lift: [0, 120], reach: [0, 1], toward: [-90, 120], twist: LIMITS.leg.twist },
   go: { front: [-200, 200], left: [-200, 200] },
   pose: { facing: TURNS, fly: [-0.5, 3], hang: [0.1, 5], lift: [0, 1.5], seat: [0.1, 3] },
@@ -214,6 +219,8 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
   const read: Motion | null = o.motion === undefined ? { keys: [{ at: 0, pose: pose(o.pose, isScene ? "pose" : "") }], seconds: 3 } : motion(o.motion, inScene);
   if (!read) return { problems, scene: null };
   const body = typeof o.body === "string" ? { from: o.body } : object(o.body, "body", ["from", "long", "wide"]);
+  // `false` and `null` are a way to say that there is none.
+  const lit = !o.light ? undefined : !isObject(o.light) ? void tell("light", "object") : object(o.light, "light", ["from", "above", "time"]);
   const sizes = <K extends string>(names: readonly K[]) => Object.fromEntries(names.map((n) => [n, RANGES.size])) as Record<K, Range>;
   const change = <K extends string>(key: "long" | "wide", names: readonly K[]) =>
     (body as Record<string, unknown>)[key] === undefined ? undefined : numbers(object((body as Record<string, unknown>)[key], `body.${key}`, names), `body.${key}`, sizes(names));
@@ -222,6 +229,7 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
     scene: clean({
       body: clean({ from: choice(body.from, "body.from", Object.keys(BODIES) as BodyName[]) ?? "toon", long: change("long", LONG), wide: change("wide", WIDE) }),
       camera: { above: 6, around: 20, ...numbers(object(o.camera, "camera", ["around", "above"]), "camera", RANGES.camera) },
+      light: lit && clean({ from: 0, ...numbers(lit, "light", RANGES.light), time: choice(lit.time, "light.time", Object.keys(TIMES) as TimeOfDay[]) }),
       motion: read,
       outfit: choice(o.outfit, "outfit", Object.keys(OUTFITS) as OutfitName[]) ?? "sport",
       props: yes(o.props, "props"),
@@ -229,7 +237,7 @@ export function readScene(text: string): { scene: Scene | null; problems: Proble
   };
 }
 const POSE_KEYS = ["facing", "lift", "fly", "seat", "hang", "whole", "go", "wings", "head", "torso", "left", "right", "leftLeg", "rightLeg"];
-const SCENE_KEYS = ["motion", "pose", "body", "outfit", "camera", "props"];
+const SCENE_KEYS = ["motion", "pose", "body", "outfit", "camera", "light", "props"];
 const join = (at: string, key: string) => (at ? `${at}.${key}` : key);
 /** Without what is not there. */
 function clean<T extends object>(o: T): T {
