@@ -12,6 +12,7 @@ import { Stage } from "@/app/Stage"
 import { Timeline } from "@/app/Timeline"
 import { Wall } from "@/app/Wall"
 import { goTo, useAddress } from "@/app/address"
+import { loadHead } from "@/app/head"
 import { t } from "@/app/i18n"
 import { ENTRIES, activeKey, edit, get, look, set, undo, useApp } from "@/app/store"
 
@@ -48,6 +49,7 @@ export default function App() {
   const isWide = useIsWide()
   const page = useApp((s) => s.page)
   useAddress()
+  useEffect(() => void loadHead(), [])
   useKeys()
   if (page === "wall")
     return (

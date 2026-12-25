@@ -53,7 +53,8 @@ const svg = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.tee, 
 | 打光：白天、黃昏、夜晚，光從哪邊來 | [`light.ts`](../examples/light.ts) |
 | 兩個人一起做的動作 | [`two.ts`](../examples/two.ts) |
 | 用 JSON 寫自己的動作，並檢查錯誤 | [`own-motion.ts`](../examples/own-motion.ts) |
-| 換身材、衣服顏色、自己的頭 | [`own-look.ts`](../examples/own-look.ts) |
+| 換身材、衣服顏色、用程式畫的頭 | [`own-look.ts`](../examples/own-look.ts) |
+| 用網站做好的頭（`my-head.json`） | [`own-head.ts`](../examples/own-head.ts) |
 
 ## 選動作
 
@@ -92,6 +93,26 @@ drawFigures(people, camera, light); // 兩個人共用一個光
 - `above`：光有多高，12 到 88 度。越低影子越長，不寫就用適合那個時間的高度。
 - 有光就會自動畫出地上的影子，不要再自己加橢圓。影子可能比 `frameOf` 的範圍長，超出畫面的部分會被切掉。
 - `headOfViews` 的頭和圖片檔也會跟著變暗、變色。自己寫的 `Head` 函式只會變色，要暗面可以用 `seen.view.lamp`。
+
+## 自己的頭
+
+在網站的場景裡選「頭：自己的」，把各個角度的圖片放進去，再按「下載頭的檔案」，會得到 `my-head.json`。圖片都在這個檔案裡。
+
+```ts
+import file from "./my-head.json";
+import { drawFigure, headOfPictures } from "toonpose";
+
+const head = headOfPictures(file); // 只做一次，不要每一格都做
+drawFigure(bones, { body, camera, mood, outfit, head });
+```
+
+- 0 是正面，90 是從人物的左耳那邊看（圖片裡的臉朝左），-90 是右耳那邊，180 是背面。
+- 只有一邊有圖時，另一邊用鏡射的。兩張圖中間用最近的一張。
+- 背面沒有圖時，畫一個同髮色的後腦勺。
+- 圖片是固定的，不會換表情，也不會眨眼。需要的話自己寫 `Head` 函式，或給 `headOfViews` 會照 `mood` 畫的函式。
+- 一般網頁裡，先把每張圖的 `data:` 換成 `blob:` 網址再給 `headOfPictures`，每一格的 SVG 才不會很大。
+
+自己寫這個檔案：`{ "hair": "#5a3a22", "views": { "0": { "src": "data:image/png;base64,…", "width": 400, "height": 512, "chin": [200, 512], "top": 0 } } }`。`chin` 是下巴在圖片上的位置，x 放在脖子中間；`top` 是頭頂的高度。
 
 ## 改動作
 

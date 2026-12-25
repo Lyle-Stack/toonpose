@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { Handle } from "toonpose"
 import { HANDLES, OUTFITS, PAIRS, TIMES, drag, drawFigure, handleAt, propsAt, sample, travel, viewOf } from "toonpose"
+import { headOf } from "./head"
 import { HANDLE, t } from "./i18n"
 import type { Shot } from "./shot"
 import { FRAMES, bodyOf, groundDots, isGoing, shotOf, shotOfPair } from "./shot"
@@ -54,7 +55,8 @@ export function shotFor({ page, pair, scene, view }: Pick<State, "page" | "pair"
 export function Stage({ canEdit = false }: { canEdit?: boolean }) {
   const isScene = useApp((s) => s.page === "scene")
   useClock()
-  const { scene, time, isPlaying, pair, outfit2 } = useApp((s) => s)
+  const state = useApp((s) => s)
+  const { scene, time, isPlaying, pair, outfit2 } = state
   const { motion, camera, light, outfit } = scene
   const svg = useRef<SVGSVGElement>(null)
   const inner = useRef<SVGGElement>(null)
@@ -68,8 +70,8 @@ export function Stage({ canEdit = false }: { canEdit?: boolean }) {
   const { bones, mood, blink } = sample(motion, body, at)
   const withProps = scene.props !== false
   const figure = pair
-    ? drawTwo(PAIRS[pair], at, { body, camera, canBlink: isPlaying, eye: shot.eye(at), light, outfits: [outfit, outfit2], withProps })
-    : drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, light, mood, outfit: OUTFITS[outfit], props: withProps ? propsAt(motion, body, at) : [] })
+    ? drawTwo(PAIRS[pair], at, { body, camera, canBlink: isPlaying, eye: shot.eye(at), heads: [headOf(state, 0), headOf(state, 1)], light, outfits: [outfit, outfit2], withProps })
+    : drawFigure(bones, { blink: isPlaying ? blink : 0, body, camera, head: headOf(state, 0), light, mood, outfit: OUTFITS[outfit], props: withProps ? propsAt(motion, body, at) : [] })
   const view = viewOf(camera)
 
   // While something is held the picture does not move under the hand.

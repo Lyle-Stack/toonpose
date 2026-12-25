@@ -16,6 +16,6 @@ export { PAIRS, PAIR_LIBRARY, type PairGroupName, type PairName } from "./pairs"
 export { POSES, TOUCH, touchOf } from "./poses";
 export { LIBRARY, MOTIONS, type GroupName, type MotionName } from "./presets";
 export { HOLDERS, PROPS, propsAt, type Holder, type Placed, type Prop, type PropName, type Stop } from "./core/props";
-export { headOfViews, picture, type HeadView, type ViewsOptions } from "./draw/views";
+export { headOfPictures, headOfViews, picture, readHead, type HeadFile, type HeadPicture, type HeadView, type ViewsOptions } from "./draw/views";
 export { aiGuide } from "./guide";
 export { HANDS, LONG, MOODS, RANGES, SPOTS, WIDE, readScene, sceneBody, writeScene, type BodyName, type OutfitName, type Problem, type Scene } from "./scene";

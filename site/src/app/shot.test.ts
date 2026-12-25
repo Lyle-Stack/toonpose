@@ -1,5 +1,5 @@
 import * as toonpose from "toonpose"
-import type { MotionName, PairName, Scene } from "toonpose"
+import type { HeadFile, MotionName, PairName, Scene } from "toonpose"
 import { BODIES, LIBRARY, MOTIONS, PAIRS, follow, frameAt, pairAt, sceneBody, travel, viewOf } from "toonpose"
 import { describe, expect, test } from "vitest"
 import { forAi, forAiTwo } from "./forAi"
@@ -64,13 +64,14 @@ describe("shotOf", () => {
   })
 })
 
+const FILE: HeadFile = { hair: "#aa3300", views: { 0: { chin: [50, 100], height: 100, src: "data:image/png;base64,AAAA", top: 0, width: 100 } } }
 /** Runs the code that is in the text. */
 function run(text: string): (seconds: number) => string {
   const code = text.match(/```ts\n([\s\S]*?)```/)![1]!
   const names = code.match(/import \{ (.*) \} from "toonpose"/)![1]!.split(", ")
   for (const name of names) expect(toonpose, name).toHaveProperty(name)
-  const body = code.replace(/^import .*$/m, "").replace("export ", "").replace("(seconds: number): string", "(seconds)").replace(").scene!", ").scene")
-  return new Function(...names, `${body}; return pictureAt`)(...names.map((name) => toonpose[name as "sample"])) as (seconds: number) => string
+  const body = code.replace(/^import .*$/gm, "").replace("export ", "").replace("(seconds: number): string", "(seconds)").replace(").scene!", ").scene")
+  return new Function("file", ...names, `${body}; return pictureAt`)(FILE, ...names.map((name) => toonpose[name as "sample"])) as (seconds: number) => string
 }
 describe("forAi", () => {
   const textOf = (scene: Scene, id: MotionName | null, { isStill = false, speed = 1, isZh = true } = {}) =>
@@ -103,6 +104,19 @@ describe("forAi", () => {
     expect(run(text)(1)).toContain(`fill="${toonpose.TIMES.night.back}"`)
     expect(run(text)(1)).toContain('data-part="shadow"')
     expect(textOf(sceneOf("wave"), "wave")).not.toContain("light:")
+  })
+
+  test("a head of their own is a file that comes with it", () => {
+    const scene = sceneOf("wave", { camera: { above: 6, around: 0 } })
+    const wanted = { id: "wave" as const, isGoing: false, isZh: false, name: "", scene, shot: shotOf(scene.motion, BODIES.toon, scene.camera, { aspect: 1 }), size: FRAMES.square, speed: 1 }
+    const text = forAi({ ...wanted, heads: [true, false] })
+    expect(text).toContain('import file from "./my-head.json";')
+    expect(text).not.toContain("base64")
+    expect(run(text)(1)).toContain('<image href="data:image/png;base64,AAAA"')
+    expect(forAi(wanted)).not.toContain("my-head.json")
+    const two = { ...wanted, id: "handshake" as const, outfit2: "sport" as const, scene: { ...scene, motion: PAIRS.handshake.a }, shot: shotOfPair(PAIRS.handshake, BODIES.toon, scene.camera, { aspect: 1 }) }
+    const count = (heads: readonly [boolean, boolean]) => run(forAiTwo({ ...two, heads }))(1).split("<image").length - 1
+    expect([count([false, false]), count([true, false]), count([false, true]), count([true, true])]).toEqual([0, 1, 1, 2])
   })
 
   test("half the speed is the same picture at twice the time, and one that ends stays", () => {

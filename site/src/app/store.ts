@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react"
-import type { GroupName, Key, MotionName, OutfitName, Pair, PairName, Pose, Scene } from "toonpose"
+import type { GroupName, HeadFile, Key, MotionName, OutfitName, Pair, PairName, Pose, Scene } from "toonpose"
 import { BODIES, LIBRARY, MOTIONS, PAIR_LIBRARY } from "toonpose"
 import type { Step } from "./row"
 import { isRowOf, rowOf } from "./row"
@@ -33,6 +33,9 @@ export interface State {
   pair: PairName | null
   /** The clothes of the second one. Both have the same body. */
   outfit2: OutfitName
+  /** Pictures of a head of their own, and who has it. Never in the scene: what is in there goes into the link. */
+  head: HeadFile | null
+  ownHeads: readonly [boolean, boolean]
   /** What was put in a row on the wall. It stays there while something else is looked at. */
   steps: readonly Step[]
   view: View
@@ -48,9 +51,11 @@ export interface State {
 let state: State = {
   future: [],
   group: "walks",
+  head: null,
   id: "walk",
   isPlaying: true,
   outfit2: "jacket",
+  ownHeads: [false, false],
   page: "wall",
   pair: null,
   part: "left",

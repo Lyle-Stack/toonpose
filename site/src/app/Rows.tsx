@@ -2,6 +2,7 @@ import { useId } from "react"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
+import { cn } from "cn"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 /** A number that can be pulled or typed. */
@@ -25,9 +26,9 @@ export function NumberRow({ label, value, range: [min, max], step = 1, onChange,
 }
 
 /** One out of a few. */
-export function Choice<T extends string>({ label, value, names, onChange }: { label: string; value: T; names: Partial<Record<T, string>>; onChange: (value: T) => void }) {
+export function Choice<T extends string>({ className, label, value, names, onChange }: { className?: string; label: string; value: T; names: Partial<Record<T, string>>; onChange: (value: T) => void }) {
   return (
-    <ToggleGroup aria-label={label} variant="outline" size="sm" spacing={1} className="w-full flex-wrap" value={[value]} onValueChange={(v) => v[0] && onChange(v[0] as T)}>
+    <ToggleGroup aria-label={label} variant="outline" size="sm" spacing={1} className={cn("w-full flex-wrap", className)} value={[value]} onValueChange={(v) => v[0] && onChange(v[0] as T)}>
       {(Object.entries(names) as [T, string][]).map(([key, name]) => (
         <ToggleGroupItem key={key} value={key}>{name}</ToggleGroupItem>
       ))}

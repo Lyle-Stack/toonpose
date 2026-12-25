@@ -6,6 +6,7 @@ import { STORY } from "./chain";
 import { slower, walkAndWave, withMood } from "./change";
 import { pictureAt } from "./draw";
 import { frames } from "./frames";
+import { withHead } from "./own-head";
 import { green, photos, robot, tall } from "./own-look";
 import { JSON_TEXT, ownMotion } from "./own-motion";
 import { litAt } from "./light";
@@ -30,6 +31,9 @@ test("the pictures are whole", () => {
   for (const svg of [twoAt("handshake", 1.2), twoAt("piggyback", 5), twoAt("tugOfWar", 0.3)]) isFine(svg);
   for (const time of ["day", "dusk", "night"] as const) isFine(litAt(MOTIONS.wave, 1, { from: 150, time }));
   expect(pictureAt(MOTIONS.wave, 1, { camera: { above: 6, around: 0 }, head: photos })).toContain('href="front.png"');
+  const own = withHead(JSON.stringify({ views: { 0: { chin: [50, 100], height: 100, src: "data:image/png;base64,AAAA", top: 0, width: 100 } } }))(MOTIONS.wave, 1.2, -45);
+  isFine(own);
+  expect(own).toContain("base64,AAAA");
   expect(pictureAt(MOTIONS.sitDown, 2, { withProps: false }).length).toBeLessThan(pictureAt(MOTIONS.sitDown, 2).length);
 });
 test("frames are the same every time", () => {

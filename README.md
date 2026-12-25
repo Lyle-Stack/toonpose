@@ -10,12 +10,12 @@
 
 255 個單人動作和 40 個雙人動作，用會動的小圖分類瀏覽。
 
-1. 點一個動作，在場景裡看它：角度、畫面比例、鏡頭、速度、身材、衣服和光線都可以換。
+1. 點一個動作，在場景裡看它：角度、畫面比例、鏡頭、速度、身材、衣服、頭和光線都可以換。頭可以用自己的圖片。
 2. 按 ＋ 選好幾個單人動作，就能接起來連著播，順序和循環的秒數都能調。
 3. 按「複製給 AI」，貼給做動畫的 AI。裡面有動作、設定，和一段可以直接執行的程式。
 4. 沒有想要的動作，就按「寫新動作」：把說明複製給 AI，再貼回它寫的 JSON。要微調也可以用滑鼠拖關節。
 
-動作和設定都存在連結裡，不會傳到伺服器。手機上可以看、複製和分享，改姿勢要用電腦。
+動作和設定都存在連結裡，不會傳到伺服器。自己的頭只存在你的瀏覽器裡，不在連結裡。手機上可以看、複製和分享，改姿勢要用電腦。
 
 在自己的電腦上執行：
 
@@ -93,7 +93,7 @@ toonpose 參考了這些作品的想法，沒有使用它們的程式、模型�
 
 Poses and motions of a cartoon figure, written as JSON. The proportions can be silly, but the joints only bend as far as a person's do.
 
-- **[Site](https://lyle-stack.github.io/toonpose/):** browse the motions as small moving pictures, open one to see it in a scene, or put several for one person in a row with ＋, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. To run it yourself, use the four commands above.
+- **[Site](https://lyle-stack.github.io/toonpose/):** browse the motions as small moving pictures, open one to see it in a scene, or put several for one person in a row with ＋, and press "Copy for AI" to get the motion, the settings and code that runs. For a new motion, copy the guide for an AI and paste back the JSON it writes. Everything is in the link and is never sent to a server. A head can be made of your own pictures: they stay in your browser, and a file of it goes into `headOfPictures` (see `examples/own-head.ts`). To run it yourself, use the four commands above.
 - **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. `chain` makes one motion out of several. See the example above, and `examples/` for more.
 - **Motions:** there are 255 for one person and 40 for two, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. `PAIRS` has the ones for two, drawn with `pairAt` and `drawFigures`: see `examples/two.ts`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
 - **Light:** `light: { from: -60, time: "dusk" }` in `drawFigure` or in the scene gives everything a dark side and a real shadow on the ground, for day, dusk or night. See `examples/light.ts`.

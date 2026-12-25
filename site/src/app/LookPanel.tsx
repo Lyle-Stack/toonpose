@@ -2,6 +2,7 @@ import type { BodyName, OutfitName, TimeOfDay } from "toonpose"
 import { LONG, WIDE } from "toonpose"
 import { Button } from "@/components/ui/button"
 import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
+import { HeadRows } from "./HeadDialog"
 import { BODY, LENGTH, OUTFIT, TIME, WIDTH, t } from "./i18n"
 import { Choice, NumberRow } from "./Rows"
 import { LIGHT_FROM, edit, useApp } from "./store"
@@ -14,6 +15,7 @@ export function LookPanel() {
   }
   return (
     <FieldGroup>
+      <HeadRows />
       <Outfits outfit={outfit} />
       <LightRows />
       <FieldSet>

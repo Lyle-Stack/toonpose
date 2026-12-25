@@ -9,6 +9,7 @@ import { Slider } from "@/components/ui/slider"
 import { goTo, toHash } from "./address"
 import { copy } from "./copy"
 import { forAi, forAiTwo } from "./forAi"
+import { HeadRows } from "./HeadDialog"
 import { BODY, FRAME, GROUP, isZh, t } from "./i18n"
 import { LightRows, Outfits } from "./LookPanel"
 import { Choice } from "./Rows"
@@ -23,19 +24,22 @@ import { Play } from "./Timeline"
 const nameOf = (id: MotionName, isChanged: boolean) => ENTRIES[id].name[isZh ? 0 : 1] + (isChanged ? t("（改過）", " (changed)") : "")
 const pairNameOf = (pair: PairName) => PAIR_ENTRIES[pair].name[isZh ? 0 : 1]
 const copyForAi = () => {
-  const { id, outfit2, pair, scene, view } = get()
-  const common = { isZh, scene, shot: shotFor(get()), size: FRAMES[view.frame], speed: view.speed }
+  const { head, id, outfit2, ownHeads, pair, scene, view } = get()
+  const heads = [ownHeads[0], !!pair && ownHeads[1]] as const
+  const common = { heads, isZh, scene, shot: shotFor(get()), size: FRAMES[view.frame], speed: view.speed }
   const steps = ownRow(get())
   const row = steps?.map((s, i) => ({ ...s, name: nameOf(s.id, false), start: rowOf(steps).starts[i]! }))
   const text = pair
     ? forAiTwo({ ...common, id: pair, isGoing: isPairGoing(PAIRS[pair], bodyOf(scene)), name: pairNameOf(pair), outfit2 })
     : forAi({ ...common, row, id: ownId(get()), isGoing: isGoing(scene.motion, bodyOf(scene)), name: id ? nameOf(id, !ownId(get())) : "" })
-  void copy(text, t("已複製給 AI", "Copied for AI"), t("貼給做動畫的 AI，裡面有動作、設定和可以執行的程式。", "Paste it to the AI that makes the film. It has the motion, the settings, and code that runs."))
+  void copy(text, t("已複製給 AI", "Copied for AI"), head && heads.some(Boolean)
+    ? t("自己的頭是另一個檔案：在「修改」裡下載 my-head.json，一起給它。", "Your own head is a file of its own: download my-head.json under \"Change\", and give it that too.")
+    : t("貼給做動畫的 AI，裡面有動作、設定和可以執行的程式。", "Paste it to the AI that makes the film. It has the motion, the settings, and code that runs."))
 }
 export const share = async () => {
   const hash = await toHash(get())
   history.replaceState(null, "", hash)
-  await copy(location.href, t("已複製連結", "Copied the link"), t("動作和設定都在網址裡。", "The motion and the settings are in the address."))
+  await copy(location.href, t("已複製連結", "Copied the link"), (get().ownHeads[0] || (get().pair && get().ownHeads[1])) ? t("動作和設定都在網址裡。自己的頭不在裡面，別人會看到預設的頭。", "The motion and the settings are in the address. Your own head is not: others see the default one.") : t("動作和設定都在網址裡。", "The motion and the settings are in the address."))
 }
 
 /** One motion as it is in a film. */
@@ -190,6 +194,8 @@ function Settings() {
         <FieldLegend variant="label">{t("身材", "Body")}</FieldLegend>
         <Choice<BodyName> label={t("身材", "Body")} value={scene.body.from} names={BODY} onChange={(from) => edit({ body: { ...scene.body, from } }, "body")} />
       </FieldSet>
+      <HeadRows label={pair ? t("第一個人的頭", "Head of the first one") : undefined} />
+      {pair && <HeadRows who={1} label={t("第二個人的頭", "Head of the second one")} />}
       <Outfits outfit={scene.outfit} label={pair ? t("第一個人的衣服", "Clothes of the first one") : undefined} />
       {pair && <Outfits outfit={outfit2} label={t("第二個人的衣服", "Clothes of the second one")} onChange={(o) => set({ outfit2: o })} />}
       <LightRows />
