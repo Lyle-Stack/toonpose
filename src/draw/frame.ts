@@ -4,6 +4,8 @@ import type { Vec } from "../core/math";
 import { add, mul, rotate, sub } from "../core/math";
 import type { Motion } from "../core/motion";
 import { sample, travel } from "../core/motion";
+import type { Pair } from "../core/pair";
+import { followPair, pairAt } from "../core/pair";
 import type { Placed } from "../core/props";
 import { propsAt } from "../core/props";
 import type { Bones } from "../core/solve";
@@ -77,6 +79,20 @@ export function frameOf(motion: Motion, body: Body, camera: Camera, withProps = 
     seen.set(motion, known);
   }
   return boxOf(withProps ? [...known.points, ...known.things] : known.points, camera, tallOf(body) * 0.04);
+}
+const both = new WeakMap<Pair, { bodies: readonly [Body, Body]; points: Vec[] }>();
+/** The same for two, when the camera goes along as `followPair` does. */
+export function framePair(pair: Pair, bodies: readonly [Body, Body], camera: Camera): Frame {
+  let known = both.get(pair);
+  if (known?.bodies[0] !== bodies[0] || known.bodies[1] !== bodies[1]) {
+    const COUNT = Math.min(120, Math.max(16, Math.ceil(pair.a.seconds * 8)));
+    known = { bodies, points: Array.from({ length: COUNT + 1 }, (_, i) => (i / COUNT) * pair.a.seconds).flatMap((t) => {
+      const eye = followPair(pair, bodies, t);
+      return pairAt(pair, bodies, t).flatMap(({ bones, props }, i) => pointsOf(bones, bodies[i]!, props)).map((v) => sub(v, eye));
+    }) };
+    both.set(pair, known);
+  }
+  return boxOf(known.points, camera, tallOf(bodies[0]) * 0.04);
 }
 /** The same for one moment, seen from under the hips. */
 export const frameAt = (motion: Motion, body: Body, camera: Camera, time: number): Frame =>

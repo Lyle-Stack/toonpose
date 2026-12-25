@@ -2,9 +2,9 @@ import type { Body } from "./body";
 import { armWidth, deskHeight, hipX, legWidth, seatHeight, seatPad, shoulderX, tallOf } from "./body";
 import type { Quat, Vec } from "./math";
 import {
-  NO_TURN, RAD, across, add, angleAround, back, clamp, combine, cross, dot, fromAxes, len, mix, mul, rotate, slerp, sub, turn, unit,
+  NO_TURN, RAD, across, add, angleAround, back, clamp, combine, cross, dot, fromAxes, len, mix, mixVec, mul, rotate, slerp, sub, turn, unit,
 } from "./math";
-import type { Arm, Hand, Leg, Pose, Spot, Touch, Wings } from "./pose";
+import type { Arm, Hand, HoldSpot, Leg, Pose, Spot, Touch, Wings } from "./pose";
 import { LIMITS, legLift } from "./pose";
 
 const X: Vec = [1, 0, 0];
@@ -314,13 +314,19 @@ function extras(blend: Blend): Pose {
 /** The figure between two poses. `p` 0 is the first, 1 the second. */
 export const solve = (body: Body, a: Pose, b: Pose = a, p = 0): Bones => solveBlend(body, between(only(a), only(b), p));
 
-export function solveBlend(body: Body, blend: Blend): Bones {
+/** Somebody else: where the parts to hold are, seen from the ground under the hips of who holds. */
+export type Other = (at: HoldSpot) => Place;
+
+export function solveBlend(body: Body, blend: Blend, other?: Other): Bones {
   const trunk = trunkOf(body, blend);
   const at: Vec = [0, heightOf(body, blend, trunk), 0];
   const up = <T extends { at: Vec }>(part: T): T => ({ ...part, at: add(part.at, at) });
   const lower = (leg: LegBones): LegBones => ({ ...leg, points: leg.points.map((v) => add(v, at)) as unknown as LegBones["points"] });
   const arm = (side: number): ArmBones => {
-    const bones = armOf(body, blend, trunk, side);
+    const bones = armOf(body, blend, trunk, side, other && ((spot) => {
+      const place = other(spot);
+      return { at: sub(place.at, at), turn: place.turn };
+    }));
     return { ...bones, points: bones.points.map((v) => add(v, at)) as unknown as ArmBones["points"] };
   };
   const wing = (key: keyof Wings) => numberOf(blend, (x) => x.wings?.[key]);
@@ -379,13 +385,26 @@ function trunkAt(body: Body, blend: Blend, lean: Quat): Trunk {
 }
 
 const ON_HEAD: readonly Spot[] = ["nose", "mouth", "eyes", "crown", "leftEar", "rightEar", "chin"];
-type Place = { at: Vec; turn: Quat };
+export type Place = { at: Vec; turn: Quat };
 const isSame = (a: Place, b: Place) => a.at.every((v, i) => v === b.at[i]) && a.turn.every((v, i) => v === b.turn[i]);
 // An arm that touches something takes long to work out, and between two frames often nothing it depends on changes.
 const reached = new WeakMap<Arm, { body: Body; pose: Pose; side: number; head: Place; state: ArmState }>();
-function armOf(body: Body, blend: Blend, { headInTorso, torso }: Trunk, side: number): ArmBones {
+function armOf(body: Body, blend: Blend, { headInTorso, torso }: Trunk, side: number, other?: Other): ArmBones {
+  const inTorso = back(torso.turn);
+  /** The hand on somebody else. Both move, so it is worked out for where they are now, and never kept. */
+  const held = (arms: readonly Arm[], join: Blend["join"]): ArmState => {
+    const ways = arms.map(({ hold }) => {
+      const { at, turn: turned } = other!(hold!.at);
+      const out = (v: Vec) => rotate(turned, v);
+      return { fingers: out(hold!.fingers), palm: out(hold!.palm), tip: add(at, out(mul(hold!.offset ?? [0, 0, 0], body.hand))) };
+    });
+    const [tip, fingers, palm] = (["tip", "fingers", "palm"] as const).map((key) => rotate(inTorso, join(ways.map((w) => w[key]), mixVec))) as [Vec, Vec, Vec];
+    const shape = join(arms.map((a) => a.hand ?? "relaxed"), (a, b, p) => (p < 0.5 ? a : b));
+    return reachArm(side, body, tip, { at: "chest", fingers, palm }, shape, headInTorso);
+  };
   const state = (pose: Pose): ArmState => {
     const arm = (side > 0 ? pose.left : pose.right) ?? {};
+    if (arm.hold && other) return held([arm], ([x]) => x!);
     if (!arm.touch) return plainArm(side, body, arm);
     const onHead = ON_HEAD.includes(arm.touch.at);
     const known = reached.get(arm);
@@ -399,7 +418,9 @@ function armOf(body: Body, blend: Blend, { headInTorso, torso }: Trunk, side: nu
     reached.set(arm, { body, head: headInTorso, pose, side, state: found });
     return found;
   };
-  const s = blend.join(blend.poses.map(state), (a, b, p) => mixArm(side, a, b, p));
+  const arms = blend.poses.map((pose) => (side > 0 ? pose.left : pose.right) ?? {});
+  // From one place on the other to the next the hand stays on the way between them.
+  const s = other && arms.every((a) => a.hold) ? held(arms, blend.join) : blend.join(blend.poses.map(state), (a, b, p) => mixArm(side, a, b, p));
   const shoulder = shoulderOf(body, side);
   const fore = foreTurn(s.upper, s.bend);
   const elbow = add(shoulder, mul(rotate(s.upper, [0, -1, 0]), body.upperArm * s.long));

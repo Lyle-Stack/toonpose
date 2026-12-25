@@ -63,4 +63,5 @@ export const evenly = (count: number, seconds: number, pose: (p: number, i: numb
 /** 1 at the start of the round, -1 half way. `by` starts it later. */
 export const swing = (p: number, by = 0) => Math.cos((p + by) * 2 * Math.PI);
 /** Numbers that were worked out are long. Four digits are enough, and the JSON stays easy to read. */
-export const tidy = <T extends Library>(group: T): T => JSON.parse(JSON.stringify(group, (_, v: unknown) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v))) as T;
+export const rounded = <T>(all: T): T => JSON.parse(JSON.stringify(all, (_, v: unknown) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v))) as T;
+export const tidy = <T extends Library>(group: T): T => rounded(group);

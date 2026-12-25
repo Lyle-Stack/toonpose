@@ -40,8 +40,28 @@ export interface FigureOptions {
   ink?: number;
 }
 
+/** How the trunk is seen: that decides what of the same body is before it. */
+interface Seen { isBelow: boolean; isBehind: boolean; isUp: (leg: Part) => boolean }
+
 /** The figure as SVG, standing on 0 0. The same bones give the same text. */
-export function drawFigure(bones: Bones, options: FigureOptions): string {
+export const drawFigure = (bones: Bones, options: FigureOptions): string => drawFigures([{ ...options, bones }], options.camera);
+
+/** Several in one picture. An arm of one can go around another one. */
+export function drawFigures(people: readonly (Omit<FigureOptions, "camera"> & { bones: Bones })[], camera: Camera): string {
+  const view = viewOf(camera);
+  const all = people.map(({ bones, ...options }) => partsOf(bones, { ...options, camera }));
+  if (all.length > 1) all.forEach(({ parts }, who) => parts.forEach((p) => (p.who = who)));
+  // A joint is only closed over what is drawn already of the same one.
+  const drawn = all.map(() => new Set<string>());
+  return all.map((one) => one.floor).join("") + inOrder(all.flatMap((one) => one.parts), all.map((one) => one.from), view.dot).map((part) => {
+    const own = drawn[part.who ?? 0]!;
+    const svg = part.svg(own);
+    own.add(part.id);
+    return `<g data-part="${part.id}"${part.who === undefined ? "" : ` data-who="${part.who}"`}>${svg}</g>`;
+  }).join("");
+}
+
+function partsOf(bones: Bones, options: FigureOptions): { parts: Part[]; from: Seen; floor: string } {
   const { body, outfit, look = LOOK, mood = "calm", blink = 0, head = drawnHead } = options;
   const view = viewOf(options.camera);
   const ink = options.ink ?? 5.5;
@@ -197,7 +217,6 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
   const things = propParts(options.props ?? [], body, view, ink);
   parts.push(...things.parts);
 
-  const drawn = new Set<string>();
   const from = {
     // Seen from under the chin the shirt is before the head.
     isBelow: dot(rotate(bones.torso.turn, [0, 1, 0]), view.near) < -0.35,
@@ -205,11 +224,7 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
     /** A thigh that is pulled up is before the shirt, one that hangs is under it. */
     isUp: (leg: Part) => !!natural && dot(unit(sub(leg.bones!.at(-1)!, leg.bones![0]!)), rotate(bones.torso.turn, [0, -1, 0])) < 0.3,
   };
-  return things.floor + inOrder(parts, from, view.dot).map((part) => {
-    const svg = part.svg(drawn);
-    drawn.add(part.id);
-    return `<g data-part="${part.id}">${svg}</g>`;
-  }).join("");
+  return { floor: things.floor, from, parts };
 }
 
 /**
@@ -217,13 +232,14 @@ export function drawFigure(bones: Bones, options: FigureOptions): string {
  * each answer has a weight: how much of it covers, and how clear it is. When
  * the answers go around in a circle, the lightest one is given up.
  */
-function inOrder(parts: readonly Part[], from: { isBelow: boolean; isBehind: boolean; isUp: (leg: Part) => boolean }, dotOf: (v: Vec) => Dot): Part[] {
+function inOrder(parts: readonly Part[], seen: readonly Seen[], dotOf: (v: Vec) => Dot): Part[] {
+  const keyOf = (p: Part) => (p.who === undefined ? p.id : `${p.who} ${p.id}`);
   const mean = (p: Part) => p.dots.reduce((sum, d) => sum + d[2], 0) / p.dots.length;
-  const after = new Map<string, Map<string, number>>(parts.map((p) => [p.id, new Map<string, number>()]));
+  const after = new Map<string, Map<string, number>>(parts.map((p) => [keyOf(p), new Map<string, number>()]));
   const isSolid = (p: Part) => p.id === "torso" || p.id === "head" || p.id === "pelvis";
   const isLeg = (p: Part) => p.id.endsWith("Leg");
   const isWing = (p: Part) => p.id.startsWith("wing");
-  const put = (under: Part, over: Part, weight = 100) => after.get(over.id)!.set(under.id, weight);
+  const put = (under: Part, over: Part, weight = 100) => after.get(keyOf(over))!.set(keyOf(under), weight);
   for (let i = 0; i < parts.length; i += 1)
     for (let j = i + 1; j < parts.length; j += 1) {
       const [a, b] = [parts[i]!, parts[j]!];
@@ -236,6 +252,13 @@ function inOrder(parts: readonly Part[], from: { isBelow: boolean; isBehind: boo
         (isOver || mean(b) - mean(a)) > 0 ? put(a, b, weight) : put(b, a, weight);
         continue;
       }
+      if (a.who !== b.who) {
+        if (!overlaps(a.outline, b.outline)) continue;
+        const isOver = acrossTwo(a, b);
+        isOver > 0 ? put(a, b, isOver) : put(b, a, -isOver);
+        continue;
+      }
+      const from = seen[a.who ?? 0]!;
       if (isWing(a) !== isWing(b) && (isSolid(a) || a.id.endsWith("Upper") || isSolid(b))) {
         const [own, other] = isWing(a) ? [a, b] : [b, a];
         from.isBehind ? put(other, own, 60) : put(own, other, 60);
@@ -277,11 +300,11 @@ function inOrder(parts: readonly Part[], from: { isBelow: boolean; isBehind: boo
   const out: Part[] = [];
   const left = new Set(parts);
   while (left.size > 0) {
-    const under = (id: string) => [...after.get(id)!.keys()].filter((x) => [...left].some((q) => q.id === x));
-    const free = [...left].filter((p) => under(p.id).length === 0).sort((a, b) => mean(a) - mean(b));
+    const under = (id: string) => [...after.get(id)!.keys()].filter((x) => [...left].some((q) => keyOf(q) === x));
+    const free = [...left].filter((p) => under(keyOf(p)).length === 0).sort((a, b) => mean(a) - mean(b));
     if (!free[0]) {
       // Follow what is under until something comes twice: that is the circle.
-      const path = [[...left][0]!.id];
+      const path = [keyOf([...left][0]!)];
       while (path.indexOf(path.at(-1)!) === path.length - 1) path.push(under(path.at(-1)!)[0]!);
       const circle = path.slice(path.indexOf(path.at(-1)!));
       let [least, at] = [Infinity, 0];
@@ -297,6 +320,19 @@ function inOrder(parts: readonly Part[], from: { isBelow: boolean; isBehind: boo
     left.delete(next);
   }
   return out;
+}
+/** Parts of two different bodies. Over 0: the second one is in front, and the size says how clear it is. */
+function acrossTwo(a: Part, b: Part): number {
+  const byLimb = (solid: Part, limb: Part): number => {
+    const over = limb.bones!.map((v, k) => ({ edge: Math.min(1, toEdge(limb.dots[k]!, solid.outline) / 12), k, v })).filter(({ k }) => isInside(limb.dots[k]!, solid.outline));
+    // Behind it is over 0. The end of the arm says most, and what is near the edge little.
+    return -over.reduce((sum, { edge, k, v }) => sum + solid.hides!(v) * edge * ((k + 1) / limb.bones!.length) ** 2, 0);
+  };
+  const [x, y] = [a.hides && b.bones ? byLimb(a, b) : 0, b.hides && a.bones ? -byLimb(b, a) : 0];
+  if (x || y) return 3 * (x || y);
+  const [p, q] = closest(a.dots, b.dots);
+  const apart = q[2] - p[2];
+  return (touches(a.outline, b.outline) ? 3 : 0.3) * (Math.sign(apart) || 1) * Math.min(1, Math.max(0.01, Math.abs(apart) / 8));
 }
 function toEdge(p: Dot, shape: readonly Dot[]): number {
   let least = Infinity;

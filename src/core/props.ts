@@ -81,6 +81,8 @@ export interface Placed {
   on?: Anchor;
   /** Both hands, for what is between them. */
   hands: readonly [Vec, Vec];
+  /** A rope goes through these. */
+  through?: readonly Vec[];
   /** Under 1 while it fades in or out. */
   seen?: number;
 }
@@ -105,8 +107,8 @@ function stillAt(motion: Motion, body: Body, time: number): Bones {
   return bones;
 }
 
-/** The props of a motion at a moment, for `drawFigure`. */
-export function propsAt(motion: Motion, body: Body, time: number): Placed[] {
+/** The props of a motion at a moment, for `drawFigure`. `now` are its bones then, if they are known. */
+export function propsAt(motion: Motion, body: Body, time: number, bonesNow?: Bones): Placed[] {
   if (!motion.props?.length) return [];
   const { loop, seconds } = motion;
   const seenOf = ({ during }: Prop) => (during ? clamp(1 - Math.max(during[0] - time, time - during[1]) / FADE, 0, 1) : 1);
@@ -119,7 +121,7 @@ export function propsAt(motion: Motion, body: Body, time: number): Placed[] {
   };
   const now = travel(motion, body, time);
   const tall = tallOf(body);
-  let own: Bones | undefined;
+  let own = bonesNow;
   const bonesAt = (t: number) => (t === time ? (own ??= sample(motion, body, t).bones) : stillAt(motion, body, t));
   const facingAt = (t: number) => {
     const [x, , z] = rotate(bonesAt(t).pelvis.turn, [0, 0, 1]);
@@ -206,7 +208,7 @@ export function propsAt(motion: Motion, body: Body, time: number): Placed[] {
   });
 }
 
-function holderOf(bones: Bones, body: Body, on: Anchor, r: number): Vec {
+export function holderOf(bones: Bones, body: Body, on: Anchor, r: number): Vec {
   switch (on) {
     case "hands": return mul(add(inHand(bones.left, body, r), inHand(bones.right, body, r)), 0.5);
     case "left": case "right": return inHand(bones[on], body, r);

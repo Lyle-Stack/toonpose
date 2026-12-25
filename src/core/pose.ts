@@ -28,6 +28,17 @@ export interface Pose {
   /** Jumped or slid this far by then, in leg lengths, on top of what its steps do. */
   go?: { left?: number; front?: number };
   wings?: Wings;
+  /** Only for one of two, see `Pair`: this far on the way to where the other one stands. 1 is there, 2 as far behind it. */
+  cross?: number;
+  /** Only for one of two: its hips are on the other one, who carries it. */
+  ride?: Ride;
+}
+/** Seen from that part of the other one: left, up and front, in sizes of the hand. */
+export interface Ride {
+  at: Exclude<HoldSpot, "middle">;
+  offset?: Vec;
+  /** The same in sizes of the head, for what a large head needs more. */
+  heads?: Vec;
 }
 export interface Whole {
   /** Head over heels, forward. */
@@ -64,6 +75,8 @@ export interface Arm {
   hand?: Hand;
   /** Put the fingertips here instead. The angles are then worked out for the body. */
   touch?: Touch;
+  /** The same on somebody else. Only for one of two, see `Pair`. */
+  hold?: Hold;
   /** 1 makes the arm long enough to get past the head. Nothing happens if it already is. */
   reach?: number;
 }
@@ -77,6 +90,15 @@ export interface Touch {
   /** Where the palm looks. */
   palm: Vec;
 }
+/** Seen from the other one: `offset`, `fingers` and `palm` are out of the left, up and front of that part. */
+export interface Hold extends Omit<Touch, "at"> {
+  at: HoldSpot;
+}
+export type HoldSpot =
+  | "leftCheek" | "rightCheek" | "crown" | "neck" | "chest" | "belly" | "back" | "leftShoulder" | "rightShoulder"
+  | "leftArm" | "rightArm" | "leftHand" | "rightHand" | "leftKnee" | "rightKnee"
+  /** Half way between the two, as high as the belly. Here front is to the other one, wherever it looks. */
+  | "middle";
 export type Spot =
   | "nose" | "mouth" | "chin" | "eyes" | "crown" | "leftEar" | "rightEar"
   | "chest" | "belly" | "leftArm" | "rightArm" | "leftHip" | "rightHip" | "leftKnee" | "rightKnee"

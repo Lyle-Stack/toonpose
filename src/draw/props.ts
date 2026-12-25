@@ -184,7 +184,8 @@ const THINGS: Record<Placed["is"], (kit: Kit) => string | void> = {
     const middle: Vec = [Math.sin(a) * (r - inside), high + body.torso * 0.22, Math.cos(a) * (r - inside) * 0.8];
     ring("hoop", middle, unit([1, -0.12 * Math.sin(a), 0]), unit([0, -0.12 * Math.cos(a), 1]), r, 6 * k, RED);
   },
-  rope({ k, rod, tall, prop }) {
+  rope({ k, own, rod, tall, prop }) {
+    if (prop.through) return rod("rope", prop.through.map(own), 4.5 * k, "#c9a66b");
     // Between two hands it goes on to the front. When it stands, it hangs.
     if (!prop.on) return rod("rope", [[0, Math.max(0, -prop.at[1] - tall * 0.3), 0], [0, -prop.at[1] + tall * 1.6, 0]], 6 * k, "#c9a66b");
     rod("rope", [[0, -tall * 0.16, -tall * 0.13], [0, -tall * 0.03, -tall * 0.09], [0, tall * 0.02, tall * 1.4]], 4.5 * k, "#c9a66b");

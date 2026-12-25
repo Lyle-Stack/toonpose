@@ -10,6 +10,8 @@ export interface Part {
   /** The same points as `dots`, in space. */
   bones?: Vec[];
   id: string;
+  /** Whose it is, when there are two. */
+  who?: number;
   /** Points on its bones, to find out who is in front. */
   dots: Dot[];
   outline: Dot[];

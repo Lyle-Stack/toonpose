@@ -4,7 +4,7 @@ import type { Vec } from "./math";
 import { RAD, add, mix, mixVec, mul, sub } from "./math";
 import type { LOOPS } from "../motions/loops";
 import type { Prop } from "./props";
-import type { Blend, Bones, Stance } from "./solve";
+import type { Blend, Bones, Other, Stance } from "./solve";
 import { MOTIONS } from "../presets";
 import { between, bezier, only, poseOf, solveBlend, stanceOf, stepOf, through } from "./solve";
 
@@ -36,7 +36,8 @@ export interface Motion {
   loop?: boolean;
   /**
    * How fast a loop goes to where it looks, in leg lengths a second. Without it the
-   * foot that stands decides. 0 stays in its place.
+   * foot that stands decides. 0 stays in its place: then only `go` moves it, also
+   * when it is not a loop. Good for who falls, or is thrown.
    */
   speed?: number;
   /** How fast a loop goes up, in leg lengths a second: stairs, a ladder, a rope. */
@@ -125,15 +126,18 @@ function moment({ keys, loop, seconds }: Motion, time: number): { blend: Blend; 
 }
 
 /** One moment. Only the time decides, so frames can be asked for in any order. */
-export function sample(motion: Motion, body: Body, time: number): { bones: Bones; mood: Mood; blink: number } {
+export function sample(motion: Motion, body: Body, time: number, other?: Other): { bones: Bones; mood: Mood; blink: number } {
   const { blend, from, to, p } = moment(motion, time);
   const inBlink = (time % 3.1) - 2.4;
   return {
     blink: inBlink > 0 && inBlink < 0.16 ? Math.sin((inBlink / 0.16) * Math.PI) : 0,
-    bones: solveBlend(body, blend),
+    bones: solveBlend(body, blend, other),
     mood: (p < 0.5 ? from.mood : to.mood) ?? "calm",
   };
 }
+
+/** What is between which poses at a time, for what is not in the bones. */
+export const blendAt = (motion: Motion, time: number): Blend => moment(motion, time).blend;
 
 /** The angles of a moment between keys, to make a key of it. */
 export function poseAt(motion: Motion, time: number): Pose {
@@ -202,7 +206,7 @@ function wayOfOnce(motion: Motion, body: Body): Way {
     // Nobody stands on the ground of a loop alone: that has its own speed.
     const isLoopOnly = !!to.loop && (p >= 1 || !!from.loop);
     const stance = isLoopOnly ? null : stanceOf(body, blend);
-    const steps: Vec = stance && before ? stepOf(body, before, stance).by : [0, 0, 0];
+    const steps: Vec = stance && before && motion.speed !== 0 ? stepOf(body, before, stance).by : [0, 0, 0];
     if (n > 0) {
       const [a, b] = [from, to].map((k) => speeds[keys.indexOf(k)] ?? null) as [Vec | null, Vec | null];
       gone = add(gone, mixVec(a ? mul(a, dt) : steps, b ? mul(b, dt) : steps, Math.min(1, Math.max(0, p))));
