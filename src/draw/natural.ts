@@ -55,7 +55,7 @@ function upTo(p: number, list: readonly (readonly [number, number])[]): (readonl
   return [...list.slice(0, i), [p, mix(w0, w1, (p - p0) / (p1 - p0))]];
 }
 
-function armOf(body: Body, outfit: Outfit, side: number) {
+export function armOf(body: Body, outfit: Outfit, side: number) {
   const [w1, w2] = armWidth(body, side);
   const long = sleeveOf(outfit.top) >= 2;
   const elbow = w1 * (long ? 0.86 : 0.78);
@@ -64,7 +64,7 @@ function armOf(body: Body, outfit: Outfit, side: number) {
     upper: [[0, w1 * 1.1], [0.4, w1 * 1.02], [1, elbow]] as const,
   };
 }
-function legOf(body: Body, outfit: Outfit, side: number) {
+export function legOf(body: Body, outfit: Outfit, side: number) {
   const [w1, w2] = legWidth(body, side);
   const long = outfit.bottom.cut === "long";
   const knee = w1 * (long ? 0.78 : 0.66);
@@ -74,18 +74,25 @@ function legOf(body: Body, outfit: Outfit, side: number) {
   };
 }
 
-export function naturalTrunk({ body, bones, ink, outfit, view }: Pen) {
-  const [S, W, D, T] = [body.shoulders, body.hips, body.depth, body.torso];
+export function naturalRings(body: Body): { torso: Ring[]; pelvis: Ring[] } {
+  const [S, W, D] = [body.shoulders, body.hips, body.depth];
   const [low, out] = [(D * 0.5 + W * 0.3), body.belly / 2];
   const waist = Math.min(body.waist, Math.max(W, S) * 1.6);
   const hem = Math.max(W, waist * 0.9);
   // The shoulders go down from the neck, they are not a shelf.
-  const chest = new Shell([
+  const torso: Ring[] = [
     [-0.1, hem * 1.03, low * 1.08 + out * 0.4, out * 0.4], [0.02, hem * 1.0, low * 1.02 + out * 0.6, out * 0.6], [0.18, mix(hem, waist, 0.7), low * 0.96 + out, out],
     [0.36, waist, D * 0.86 + out, out], [0.58, mix(waist, S, 0.7), D * 0.97 + out * 0.5, out * 0.5], [0.78, S * 1.02, D], [0.88, S * 1.0, D * 0.92], [0.945, S * 0.9, D * 0.76], [1, S * 0.5, D * 0.56],
-  ] satisfies Ring[], T, bones.torso.at, bones.torso.turn, view);
+  ];
   const thick = legWidth(body, 1)[0] / 2;
-  const pelvis = new Shell([[-0.2, W * 0.8, thick * 0.95], [-0.1, W * 0.98, thick * 1.12, -1], [0.02, W, thick * 1.1, -1], [0.16, W * 0.9, thick]], T, bones.pelvis.at, bones.pelvis.turn, view);
+  return { pelvis: [[-0.2, W * 0.8, thick * 0.95], [-0.1, W * 0.98, thick * 1.12, -1], [0.02, W, thick * 1.1, -1], [0.16, W * 0.9, thick]], torso };
+}
+
+export function naturalTrunk({ body, bones, ink, outfit, view }: Pen) {
+  const [S, T] = [body.shoulders, body.torso];
+  const rings = naturalRings(body);
+  const chest = new Shell(rings.torso, T, bones.torso.at, bones.torso.turn, view);
+  const pelvis = new Shell(rings.pelvis, T, bones.pelvis.at, bones.pelvis.turn, view);
   const round = smooth(pelvis.outline.filter((_, i) => i % 2 === 0), true);
 
   const cap = (name: "left" | "right", side: number) => {

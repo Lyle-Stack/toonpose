@@ -40,17 +40,12 @@ export function taper(beads: readonly Bead[], color: string, more = 0, flat: { s
   return d ? fill(d, color) : "";
 }
 
-/** Palm and fingers are tubes in space, so a hand seen from its edge is thin. */
-export function drawHand(a: ArmBones, body: Body, skin: string, ink: number, { dot: dotOf, lamp }: View) {
-  const s = body.hand;
-  const wrist = a.points[2];
-  const put = (along: number, across: number, up = 0): Vec =>
-    add(wrist, add(mul(a.fingers, along * s), add(mul(a.thumb, across * s), mul(a.palm, up * s))));
-  type Tube = { points: Vec[]; width: number };
-  const tubes: Tube[] = [];
+/** Palm and fingers are tubes in space, so a hand seen from its edge is thin. Each point is along the fingers, across to the thumb, and up from the palm. */
+export function handTubes(shape: ArmBones["shape"]): { points: Vec[]; width: number }[] {
+  const put = (along: number, across: number, up = 0): Vec => [along, across, up];
+  const tubes: { points: Vec[]; width: number }[] = [];
   const lanes = [-5.2, -1.8, 1.8, 5.2];
   for (const c of lanes) tubes.push({ points: [put(1, c * 0.7), put(11, c)], width: 5.4 });
-  const { shape } = a;
   lanes.forEach((c, i) => {
     const isIndex = i === 3;
     if (shape === "open") tubes.push({ points: [put(11, c), put(23 - Math.abs(c - 1) * 0.5, c * 1.75)], width: 4.4 });
@@ -59,11 +54,21 @@ export function drawHand(a: ArmBones, body: Body, skin: string, ink: number, { d
     else if (shape === "point" && isIndex) tubes.push({ points: [put(10, c), put(24, c * 0.7)], width: 5 });
     else tubes.push({ points: [put(11, c), put(14, c, 3), put(11, c, 7)], width: 5.2 });
   });
-  const isFist = shape !== "open" && shape !== "relaxed";
-  tubes.push({ points: shape === "thumb" ? [put(3, 5), put(7, 11), put(7, 21)] : isFist ? [put(4, 6), put(10, 7, 5), put(12, 2, 8)] : [put(4, 5), put(9, 10, 2), put(14, shape === "open" ? 14 : 10.5, 3)], width: 5 });
+  tubes.push({ points: shape === "thumb" ? [put(3, 5), put(7, 11), put(7, 21)] : isFist(shape) ? [put(4, 6), put(10, 7, 5), put(12, 2, 8)] : [put(4, 5), put(9, 10, 2), put(14, shape === "open" ? 14 : 10.5, 3)], width: 5 });
+  return tubes;
+}
+const isFist = (shape: ArmBones["shape"]) => shape !== "open" && shape !== "relaxed";
+
+export function drawHand(a: ArmBones, body: Body, skin: string, ink: number, { dot: dotOf, lamp }: View) {
+  const s = body.hand;
+  const wrist = a.points[2];
+  const put = (along: number, across: number, up = 0): Vec =>
+    add(wrist, add(mul(a.fingers, along * s), add(mul(a.thumb, across * s), mul(a.palm, up * s))));
+  const { shape } = a;
+  const tubes = handTubes(shape).map(({ points, width }) => ({ points: points.map((p) => put(...p)), width }));
   const paths = tubes.map((t) => ({ d: line(t.points.map(dotOf)), width: t.width * s }));
   // Lines between the fingers.
-  const gaps = shape === "open" ? "" : [-3.5, 0, 3.5].map((c) => stroke(line([put(12, c, isFist ? 4 : 1), put(isFist ? 14 : 19, c, isFist ? 4 : 2.5)].map(dotOf)), 1.6 * s, INK, 'opacity=".55"')).join("");
+  const gaps = shape === "open" ? "" : [-3.5, 0, 3.5].map((c) => stroke(line([put(12, c, isFist(shape) ? 4 : 1), put(isFist(shape) ? 14 : 19, c, isFist(shape) ? 4 : 2.5)].map(dotOf)), 1.6 * s, INK, 'opacity=".55"')).join("");
   /** All fingers dark, and over that all of them light and a little to that side: then only the edge of the whole hand is dark. */
   const lit = () => {
     const { off, share } = lamp!.side();

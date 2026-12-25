@@ -14,6 +14,7 @@
 2. 按 ＋ 選好幾個單人動作，就能接起來連著播，順序和循環的秒數都能調。
 3. 按「複製給 AI」，貼給做動畫的 AI。裡面有動作、設定，和一段可以直接執行的程式。
 4. 沒有想要的動作，就按「寫新動作」：把說明複製給 AI，再貼回它寫的 JSON。要微調也可以用滑鼠拖關節。
+5. 按「下載 3D（GLB）」，得到會動的 3D 檔，給 three.js、Blender 這類軟體用。
 
 動作和設定都存在連結裡，不會傳到伺服器。自己的頭只存在你的瀏覽器裡，不在連結裡。手機上可以看、複製和分享，改姿勢要用電腦。
 
@@ -67,6 +68,7 @@ const svg = drawFigure(bones, { body: BODIES.toon, camera: { around: 25, above: 
 |---|---|
 | `src/core` | 骨架、關節限制、動作、拖曳 |
 | `src/draw` | 把骨架畫成 SVG |
+| `src/solid` | 把骨架做成 3D 檔（GLB） |
 | `src/motions` | 現成的動作，一個種類一個檔案 |
 | `src/pairs` | 兩個人一起做的動作 |
 | `src/poses.ts` | 現成的姿勢 |
@@ -97,6 +99,7 @@ Poses and motions of a cartoon figure, written as JSON. The proportions can be s
 - **Library:** `readScene` checks the JSON, `sample` gives the figure at a time, and `drawFigure` returns SVG. The same time always gives the same picture, so it can be rendered frame by frame. `chain` makes one motion out of several. See the example above, and `examples/` for more.
 - **Motions:** there are 255 for one person and 40 for two, listed in [docs/motions.md](docs/motions.md). `LIBRARY` has them in groups and `MOTIONS` by name, for example `MOTIONS.backflip`. `PAIRS` has the ones for two, drawn with `pairAt` and `drawFigures`: see `examples/two.ts`. Some come with things around the figure, such as a chair or a hoop. `propsAt` gives them, and `"props": false` in the scene hides them all.
 - **Light:** `light: { from: -60, time: "dusk" }` in `drawFigure` or in the scene gives everything a dark side and a real shadow on the ground, for day, dusk or night. See `examples/light.ts`.
+- **3D:** `motionGlb(MOTIONS.walk)` gives a `.glb` that moves, for three.js, Blender and the like, and `pairGlb` one with two people. On the site it is "Download 3D (GLB)". The figure is made of stiff parts, not of one skin with a skeleton, and has the built-in head. The black lines are a second skin that only shows its far side: if the figure is all black in Blender, use Material Preview, and for Cycles `ink: 0`. See `examples/model.ts`.
 - **All fields and ranges:** `aiGuide()`.
 
 ### Thanks

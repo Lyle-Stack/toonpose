@@ -8,10 +8,10 @@ import type { Dot, View } from "./view";
 import { hull, line, smooth, stroke } from "./view";
 
 const COUNT = 9;
-const [WHITE, EDGE] = ["#ffffff", "#cfd3d6"];
+export const [WHITE, EDGE] = ["#ffffff", "#cfd3d6"];
 
-/** A wing: an arm of two bones on the back, with feathers that open like a fan. */
-export function wing(bones: Bones, body: Body, side: 1 | -1, ink: number, { dot: dotOf, lamp, near }: View): Part {
+/** A wing: an arm of two bones on the back, with feathers that open like a fan. All in space, and `flat` is the way out of its side. */
+export function wingOf(bones: Bones, body: Body, side: 1 | -1): { arm: Vec[]; feathers: [Vec, Vec][]; flat: Vec; width: number } {
   const { open, flap, raise } = bones.wings!;
   const long = (body.torso + body.head.height * 0.45) * 1.05;
   const [f, r] = [flap * RAD, raise * RAD];
@@ -31,13 +31,15 @@ export function wing(bones: Bones, body: Body, side: 1 | -1, ink: number, { dot:
     const size = long * mix(mix(0.42, 0.86, p), mix(0.34, 0.6, Math.sin(p * 2.2)), open);
     return [put(base), put(add(base, mul(way, size * 0.82)))];
   });
-  const spaceArm = [root, elbow, wrist].map(put);
+  return { arm: [root, elbow, wrist].map(put), feathers, flat: rotate(bones.torso.turn, cross(out, up)), width: long * 0.13 };
+}
+
+export function wing(bones: Bones, body: Body, side: 1 | -1, ink: number, { dot: dotOf, lamp, near }: View): Part {
+  const { arm: spaceArm, feathers, flat, width } = wingOf(bones, body, side);
   const arm = spaceArm.map(dotOf);
   const dots = feathers.map(([a, b]) => [dotOf(a), dotOf(b)] as [Dot, Dot]);
-  const width = long * 0.13;
   const round = (p: Dot): Dot[] => Array.from({ length: 8 }, (_, i) => [p[0] + (Math.cos((i / 4) * Math.PI) * width) / 2, p[1] + (Math.sin((i / 4) * Math.PI) * width) / 2, p[2]]);
   // It is flat: the side that is seen is in the light, or it is not.
-  const flat = rotate(bones.torso.turn, cross(out, up));
   const [white, edge] = [WHITE, EDGE].map((c) => lamp?.face(c, unit(mul(flat, Math.sign(dot(flat, near)) || 1))) ?? c) as [string, string];
   return {
     dots: [...arm, ...dots.map(([, b]) => b)],

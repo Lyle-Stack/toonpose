@@ -10,6 +10,7 @@ import { withHead } from "./own-head";
 import { green, photos, robot, tall } from "./own-look";
 import { JSON_TEXT, ownMotion } from "./own-motion";
 import { litAt } from "./light";
+import { modelOf } from "./model";
 import { picture } from "./picture";
 import { strip } from "./strip";
 import { twoAt } from "./two";
@@ -40,6 +41,10 @@ test("frames are the same every time", () => {
   const all = frames(MOTIONS.wave, 10);
   expect(all).toHaveLength(Math.round(MOTIONS.wave.seconds * 10));
   expect(pictureAt(MOTIONS.wave, 0.7)).toBe(all[7]);
+});
+test("a 3D file of one and of two", () => {
+  for (const name of ["wave", "handshake"]) expect(new TextDecoder().decode(modelOf(name).slice(0, 4))).toBe("glTF");
+  expect(() => modelOf("nothing")).toThrow("nothing");
 });
 test("the JSON has no mistakes", () => {
   const warn = vi.spyOn(console, "warn");

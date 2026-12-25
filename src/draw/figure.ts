@@ -67,6 +67,30 @@ export function drawFigures(people: readonly (Omit<FigureOptions, "camera" | "li
   return light ? tinted(floor, light) + shadowOf(all.flatMap((one) => one.parts), view, light) + tinted(figures, light) : floor + figures;
 }
 
+/** The shape of the shirt and of the hips, in parts of the torso. */
+export function trunkRings(body: Body, top: Outfit["top"]): { torso: Ring[]; pelvis: Ring[] } {
+  const [S, W] = [body.shoulders, body.hips];
+  const D = body.depth;
+  // From front to back it is as deep at the hips as it is wide there.
+  const low = (D * W) / S;
+  const full = (D * body.waist) / S;
+  const out = body.belly / 2;
+  // Over a belly the shirt is wide at the bottom too.
+  const hem = Math.max(W, mix(W, body.waist, 0.45));
+  const torso: Ring[] = [
+    [-hemOf(top), hem * 1.06, low * 1.08 + out * 0.4, out * 0.4], [0, hem * 1.02, low * 1.04 + out * 0.5, out * 0.5],
+    // Three rings make it round, with one it would be a point.
+    [0.16, mix(hem, body.waist, 0.8), mix(low, full, 0.8) + out * 0.9, out * 0.9], [0.35, body.waist, full + out, out],
+    [0.52, mix(body.waist, S, 0.28), mix(full, D, 0.28) + out * 0.8, out * 0.8], [0.7, mix(body.waist, S, 0.72), mix(full, D, 0.72) + out * 0.35, out * 0.35],
+    [0.9, S * 0.97, D * 0.95], [0.97, S * 0.8, D * 0.75], [1, S * 0.5, D * 0.5],
+  ];
+  const legs = [1, -1].map((side) => legWidth(body, side)[0] / 2);
+  const wide = Math.max(W, ...[1, -1].map((side) => hipX(body, side) + legWidth(body, side)[0] / 2 - 2));
+  // Not further to the back than the legs, there is no line around it.
+  const back = Math.min(low, Math.max(...legs) + 4);
+  return { pelvis: [[-0.14, wide * 0.86, back * 0.9], [0, wide * 0.97, back], [0.14, W * 0.9, back]], torso };
+}
+
 function partsOf(bones: Bones, options: Omit<FigureOptions, "camera">, view: View): { parts: Part[]; from: Seen; floor: string } {
   const { body, outfit, look = LOOK, mood = "calm", blink = 0, head = drawnHead } = options;
   const { lamp } = view;
@@ -83,28 +107,10 @@ function partsOf(bones: Bones, options: Omit<FigureOptions, "camera">, view: Vie
   const sleeve = sleeveOf(top);
 
   const T = body.torso;
-  const [S, W] = [body.shoulders, body.hips];
-  const D = body.depth;
-  // From front to back it is as deep at the hips as it is wide there.
-  const low = (D * W) / S;
-  const full = (D * body.waist) / S;
-  const out = body.belly / 2;
-  // Over a belly the shirt is wide at the bottom too.
-  const hem = Math.max(W, mix(W, body.waist, 0.45));
-  const torsoRings: Ring[] = [
-    [-hemOf(top), hem * 1.06, low * 1.08 + out * 0.4, out * 0.4], [0, hem * 1.02, low * 1.04 + out * 0.5, out * 0.5],
-    // Three rings make it round, with one it would be a point.
-    [0.16, mix(hem, body.waist, 0.8), mix(low, full, 0.8) + out * 0.9, out * 0.9], [0.35, body.waist, full + out, out],
-    [0.52, mix(body.waist, S, 0.28), mix(full, D, 0.28) + out * 0.8, out * 0.8], [0.7, mix(body.waist, S, 0.72), mix(full, D, 0.72) + out * 0.35, out * 0.35],
-    [0.9, S * 0.97, D * 0.95], [0.97, S * 0.8, D * 0.75], [1, S * 0.5, D * 0.5],
-  ];
-  const legs = [1, -1].map((side) => legWidth(body, side)[0] / 2);
-  const wide = Math.max(W, ...[1, -1].map((side) => hipX(body, side) + legWidth(body, side)[0] / 2 - 2));
-  // Not further to the back than the legs, there is no line around it.
-  const back = Math.min(low, Math.max(...legs) + 4);
+  const rings = trunkRings(body, top);
   const natural = body.isNatural ? naturalTrunk({ body, bones, ink, k, outfit, skin: look.skin, view }) : null;
-  const chest = natural?.chest ?? new Shell(torsoRings, T, bones.torso.at, bones.torso.turn, view);
-  const pelvis = natural?.pelvis ?? new Shell([[-0.14, wide * 0.86, back * 0.9], [0, wide * 0.97, back], [0.14, W * 0.9, back]], T, bones.pelvis.at, bones.pelvis.turn, view);
+  const chest = natural?.chest ?? new Shell(rings.torso, T, bones.torso.at, bones.torso.turn, view);
+  const pelvis = natural?.pelvis ?? new Shell(rings.pelvis, T, bones.pelvis.at, bones.pelvis.turn, view);
   const neck = [mixVec(chest.at(0, 0.96, -99), chest.at(180, 0.96, -99), 0.5), add(bones.head.at, mul(sub(bones.head.at, bones.torso.at), 0.1))].map(view.dot);
   const { neckWidth } = body;
   parts.push({

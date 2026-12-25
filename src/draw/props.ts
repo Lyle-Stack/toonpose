@@ -1,14 +1,12 @@
 import type { Body } from "../core/body";
 import type { Vec } from "../core/math";
-import { RAD, add, cross, dot, len, mul, rotate, sub, unit } from "../core/math";
+import { add, cross, len, mul, sub, unit } from "../core/math";
 import type { Placed } from "../core/props";
 import { RUNG, STAIR, ballSize } from "../core/props";
 import type { Kit } from "./kit";
 import { BLUE, DARK, GREY, RED, WHITE, WOOD, YELLOW, kitOf } from "./kit";
-import { INK } from "./outfit";
 import type { Part } from "./part";
 import type { View } from "./view";
-import { hull, inked, line, stroke } from "./view";
 
 /** What is flat on the ground, under everything, and the parts of the others. */
 export function propParts(props: readonly Placed[], body: Body, view: View, ink: number): { floor: string; parts: Part[] } {
@@ -44,7 +42,7 @@ const text = (w: number, h: number, at: number, along: "x" | "z", rows = 5): Vec
 const ICO = [[0, 1, 1.618], [0, 1, -1.618], [0, -1, 1.618], [0, -1, -1.618], [1, 1.618, 0], [1, -1.618, 0], [-1, 1.618, 0], [-1, -1.618, 0], [1.618, 0, 1], [1.618, 0, -1], [-1.618, 0, 1], [-1.618, 0, -1]].map((v) => unit(v as unknown as Vec));
 
 /** How each thing is made. What it gives back is flat on the ground. In a hand: x is where the palm looks, y goes up through the fist. */
-const THINGS: Record<Placed["is"], (kit: Kit) => string | void> = {
+export const THINGS: Record<Placed["is"], (kit: Kit) => string | void> = {
   // ── to sit and to work at ──
   chair(kit) {
     const { body, box, k, prop: { high, size } } = kit;
@@ -135,13 +133,10 @@ const THINGS: Record<Placed["is"], (kit: Kit) => string | void> = {
     for (const a of [45, 135, 225, 315].map((d) => (d * Math.PI) / 180)) rod(`leg${a.toFixed(1)}`, [[Math.sin(a) * r * 0.85, 0, Math.cos(a) * r * 0.85], [Math.sin(a) * r * 0.85, h - 4 * k, Math.cos(a) * r * 0.85]], 4 * k, DARK);
     drum("mat", [0, h - 6 * k, 0], [0, h, 0], r, r, BLUE, { ends: [undefined, DARK], sides: 24 });
   },
-  sandpit({ ink, k, put, tall, view, prop: { size } }) {
+  sandpit({ pit, tall, prop: { size } }) {
     const [x, z] = [tall * 0.4 * size, tall * 0.75 * size];
-    const flat = ([a, b]: readonly [number, number]) => view.dot(put([a, 0, b]));
-    const edge = [[-x, -z], [x, -z], [x, z], [-x, z]] as const;
     // The same grains every time.
-    const grains = Array.from({ length: 60 }, (_, i) => flat([(((i * 0.618) % 1) * 2 - 1) * x * 0.94, (((i * 0.381 + 0.13 * (i % 7)) % 1) * 2 - 1) * z * 0.94]));
-    return inked(`${line(edge.map(flat))}Z`, "#ead6a4", INK, ink * 0.5) + stroke(grains.map((g) => `${line([g])}h.01`).join(""), 3 * k, "#c9ae72");
+    return pit(x, z, Array.from({ length: 60 }, (_, i) => [(((i * 0.618) % 1) * 2 - 1) * x * 0.94, (((i * 0.381 + 0.13 * (i % 7)) % 1) * 2 - 1) * z * 0.94]));
   },
   // ── sport ──
   hoop: (kit) => hoop(kit),
@@ -319,7 +314,7 @@ const THINGS: Record<Placed["is"], (kit: Kit) => string | void> = {
 const between = ({ hands }: Placed) => len(sub(...hands));
 const round = ({ body, prop }: Kit) => ballSize(body, prop.is) * prop.size;
 
-function hoop({ body, box, ink, k, id, parts, prop, put, view }: Kit) {
+function hoop({ basket, body, box, k, prop }: Kit) {
   const { high } = prop;
   const r = ballSize(body);
   const ring = r * 1.7;
@@ -328,19 +323,7 @@ function hoop({ body, box, ink, k, id, parts, prop, put, view }: Kit) {
   const post = ring + r * 5.5;
   box("pole", [-r * 0.4, 0, post], [r * 0.4, high + r * 1.6, post + r * 0.8], DARK);
   box("beam", [-r * 0.25, high + r * 0.9, ring + r * 0.5 + 4 * k], [r * 0.25, high + r * 1.4, post], DARK);
-  for (const [name, from] of [["ringA", 0], ["ringB", 180]] as const) {
-    // Half a ring goes behind the ball and the other half before it.
-    const middle = Math.atan2(dot(view.near, rotate(prop.turn, [1, 0, 0])), dot(view.near, rotate(prop.turn, [0, 0, 1]))) / RAD;
-    const around = Array.from({ length: 13 }, (_, i) => (middle + from - 90 + i * 15) * RAD);
-    const points = around.map((a) => put([Math.sin(a) * ring, high, Math.cos(a) * ring]));
-    const low = around.map((a) => put([Math.sin(a) * ring * 0.62, high - r * 2, Math.cos(a) * ring * 0.62]));
-    const [dots, lower] = [points.map(view.dot), low.map(view.dot)];
-    const net = [0, 3, 6, 9].map((i) => line([dots[i]!, lower[i + 3]!]) + line([dots[i + 3]!, lower[i]!])).join("");
-    parts.push({
-      bones: points, dots, flesh: [{ points, r: 2 }], id: id(name), outline: hull([...dots, ...lower]),
-      svg: () => stroke(net, 1.8 * k, INK, 'opacity=".45"') + stroke(line(dots), 5 * k + ink * 0.6, INK) + stroke(line(dots), 5 * k - ink * 0.3, RED),
-    });
-  }
+  basket(high, ring, r * 2);
 }
 
 /** Where the middle of the pedals is under the hips, and how long a crank is, in leg lengths. */

@@ -1,7 +1,7 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import type { BodyName, MotionName, PairName } from "toonpose"
 import { LIBRARY, PAIRS } from "toonpose"
-import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, BotIcon, ChevronLeftIcon, ChevronRightIcon, LinkIcon, MinusIcon, PlusIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, BotIcon, BoxIcon, ChevronLeftIcon, ChevronRightIcon, LinkIcon, MinusIcon, PlusIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field"
@@ -12,6 +12,7 @@ import { forAi, forAiTwo } from "./forAi"
 import { HeadRows } from "./HeadDialog"
 import { BODY, FRAME, GROUP, isZh, t } from "./i18n"
 import { LightRows, Outfits } from "./LookPanel"
+import { downloadModel } from "./model"
 import { Choice } from "./Rows"
 import type { Step } from "./row"
 import { MOST_SECONDS, MOST_STEPS, rowOf, stepOf } from "./row"
@@ -82,6 +83,7 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
         <div className="flex flex-col gap-2">
           <Button size="lg" onClick={copyForAi}><BotIcon data-icon="inline-start" />{t("複製給 AI", "Copy for AI")}</Button>
           <Button variant="outline" onClick={share}><LinkIcon data-icon="inline-start" />{t("複製連結", "Copy link")}</Button>
+          <Model />
           {id && !isOwn && <AddToRow id={id} />}
         </div>
         {row && <Steps steps={row} />}
@@ -94,6 +96,19 @@ export function SceneView({ canEdit }: { canEdit: boolean }) {
       </aside>
     </main>
   )
+}
+
+/** A long row takes some seconds, and the page stands still for them: first it has to say so. */
+function Model() {
+  const [isBusy, setBusy] = useState(false)
+  const make = () => {
+    setBusy(true)
+    setTimeout(() => {
+      downloadModel()
+      setBusy(false)
+    }, 50)
+  }
+  return <Button variant="outline" disabled={isBusy} onClick={make}><BoxIcon data-icon="inline-start" />{isBusy ? t("正在做 3D 檔…", "Making the 3D file…") : t("下載 3D（GLB）", "Download 3D (GLB)")}</Button>
 }
 
 function AddToRow({ id }: { id: MotionName }) {

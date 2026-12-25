@@ -31,7 +31,10 @@ export interface Marks {
   color?: string;
   width?: number;
 }
+/** What a thing can be made of. Drawn it is `kitOf`, and as a model it is the kit in `solid/things.ts`. */
 export type Kit = ReturnType<typeof kitOf>;
+/** One side of a solid: its corners, and what is not simply worked out from them. */
+export type Side = { own: readonly number[]; out?: Vec; light?: number; color?: string };
 
 /** What all things are made of. Every one of these is a part that is put in order by itself. */
 export function kitOf(prop: Placed, n: number, body: Body, view: View, ink: number, parts: Part[]) {
@@ -41,8 +44,6 @@ export function kitOf(prop: Placed, n: number, body: Body, view: View, ink: numb
   const id = (name: string) => `${prop.is}${n}-${name}`;
   const k = Math.max(0.8, body.torso / 100);
 
-  /** One side of a solid: its corners, and what is not simply worked out from them. */
-  type Side = { own: readonly number[]; out?: Vec; light?: number; color?: string };
   /** Anything without a dent. `isRound` has no lines between its small sides. */
   const solid = (name: string, corners: readonly Vec[], faces: readonly Side[], color: string, more: { isRound?: boolean; marks?: readonly Marks[] } = {}) => {
     const dots = corners.map(view.dot);
@@ -145,7 +146,28 @@ export function kitOf(prop: Placed, n: number, body: Body, view: View, ink: numb
         }).join("") + (view.lamp?.veil(around) ?? ""),
     });
   };
-  return { ball, body, box, drum, flat, id, ink, k, own, parts, prop, put, ring, rod, solid, tall: tallOf(body), view };
+  /** The ring of a hoop with its net, that goes down by `deep`. */
+  const basket = (high: number, r: number, deep: number) => {
+    for (const [name, from] of [["ringA", 0], ["ringB", 180]] as const) {
+      // Half a ring goes behind the ball and the other half before it.
+      const middle = Math.atan2(dot(view.near, rotate(prop.turn, [1, 0, 0])), dot(view.near, rotate(prop.turn, [0, 0, 1]))) / RAD;
+      const around = Array.from({ length: 13 }, (_, i) => (middle + from - 90 + i * 15) * RAD);
+      const points = around.map((a) => put([Math.sin(a) * r, high, Math.cos(a) * r]));
+      const low = around.map((a) => put([Math.sin(a) * r * 0.62, high - deep, Math.cos(a) * r * 0.62]));
+      const [dots, lower] = [points.map(view.dot), low.map(view.dot)];
+      const net = [0, 3, 6, 9].map((i) => line([dots[i]!, lower[i + 3]!]) + line([dots[i + 3]!, lower[i]!])).join("");
+      parts.push({
+        bones: points, dots, flesh: [{ points, r: 2 }], id: id(name), outline: hull([...dots, ...lower]),
+        svg: () => stroke(net, 1.8 * k, INK, 'opacity=".45"') + stroke(line(dots), 5 * k + ink * 0.6, INK) + stroke(line(dots), 5 * k - ink * 0.3, RED),
+      });
+    }
+  };
+  /** Sand, flat on the ground. This gives back the drawing, because nothing is ever under it. */
+  const pit = (x: number, z: number, grains: readonly (readonly [number, number])[]): string => {
+    const flat = ([a, b]: readonly [number, number]) => view.dot(put([a, 0, b]));
+    return inked(`${line(([[-x, -z], [x, -z], [x, z], [-x, z]] as const).map(flat))}Z`, "#ead6a4", INK, ink * 0.5) + stroke(grains.map((g) => `${line([flat(g)])}h.01`).join(""), 3 * k, "#c9ae72");
+  };
+  return { ball, basket, body, box, drum, flat, ink, k, own, pit, prop, put, ring, rod, solid, tall: tallOf(body) };
 }
 
 /** Only what is on this side of the ball. */

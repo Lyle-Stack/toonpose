@@ -55,6 +55,7 @@ const svg = drawFigure(bones, { body, camera, mood, blink, outfit: OUTFITS.tee, 
 | 用 JSON 寫自己的動作，並檢查錯誤 | [`own-motion.ts`](../examples/own-motion.ts) |
 | 換身材、衣服顏色、用程式畫的頭 | [`own-look.ts`](../examples/own-look.ts) |
 | 用網站做好的頭（`my-head.json`） | [`own-head.ts`](../examples/own-head.ts) |
+| 會動的 3D 檔（GLB） | [`model.ts`](../examples/model.ts) |
 
 ## 選動作
 
@@ -113,6 +114,27 @@ drawFigure(bones, { body, camera, mood, outfit, head });
 - 一般網頁裡，先把每張圖的 `data:` 換成 `blob:` 網址再給 `headOfPictures`，每一格的 SVG 才不會很大。
 
 自己寫這個檔案：`{ "hair": "#5a3a22", "views": { "0": { "src": "data:image/png;base64,…", "width": 400, "height": 512, "chin": [200, 512], "top": 0 } } }`。`chin` 是下巴在圖片上的位置，x 放在脖子中間；`top` 是頭頂的高度。
+
+## 3D 檔（GLB）
+
+```ts
+import { writeFileSync } from "node:fs";
+import { MOTIONS, OUTFITS, PAIRS, motionGlb, pairGlb } from "toonpose";
+
+writeFileSync("walk.glb", motionGlb(MOTIONS.walk, { outfit: OUTFITS.sport }));
+writeFileSync("handshake.glb", pairGlb(PAIRS.handshake)); // 兩個人：bodies、outfits、looks 各給兩個
+```
+
+會動的 glTF 2.0 檔，給 three.js、Blender 這類軟體用。在網站上按「下載 3D（GLB）」會得到同樣的檔案。一個大約 0.7 MB，`chain()` 接的長動作會更大。
+
+- 單位是公尺，人物高 1.7（`height`），y 朝上，臉朝 z。腳踩在 0。
+- 表情、眨眼、手形、翅膀和物件都在裡面。動畫只有一段，叫 `motion`，每秒 30 格（`fps`），中間會自動補。
+- 循環的動作留在原地，可以一直重複。要真的往前走就用 `isMoving: true`，再用 `seconds` 決定走幾秒。其他動作本來就會移動。
+- 墨線是外面一層只看得到背面的殼，材質叫 `ink`。three.js 直接就對。整個人變黑，就是軟體連正面也畫了：Blender 請切到「材質預覽」，或在實體模式的顯示選項打開 Backface Culling。Cycles 算圖沒有這個選項，刪掉 `ink` 材質的部分，或一開始就用 `ink: 0`。
+- `isUnlit: true` 讓顏色不受燈光影響，看起來最接近平塗的圖。
+- 頭是內建的，`look` 可以換膚色和髮色。`Head` 函式和 `my-head.json` 是平面的，放不進去。`light` 也不在檔案裡，請在那個軟體裡打燈。
+- 大頭和長腿的頭很大，手舉過頭時有些動作的手會穿進頭裡（圖是把手畫在前面，3D 沒辦法）。`BODIES.real` 不會。
+- 身體是一塊一塊的零件，不是一整張皮加骨架，所以不能套別的骨架動作。
 
 ## 改動作
 

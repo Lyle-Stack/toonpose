@@ -19,3 +19,4 @@ export { HOLDERS, PROPS, propsAt, type Holder, type Placed, type Prop, type Prop
 export { headOfPictures, headOfViews, picture, readHead, type HeadFile, type HeadPicture, type HeadView, type ViewsOptions } from "./draw/views";
 export { aiGuide } from "./guide";
 export { HANDS, LONG, MOODS, RANGES, SPOTS, WIDE, readScene, sceneBody, writeScene, type BodyName, type OutfitName, type Problem, type Scene } from "./scene";
+export { motionGlb, pairGlb, type ModelOptions, type PairOptions } from "./solid/glb";

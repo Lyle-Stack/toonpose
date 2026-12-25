@@ -48,37 +48,53 @@ const isDark = (color: string) => {
 /** Lines inside a dark cloth are light. */
 export const detail = (color: string) => (isDark(color) ? { color: PAPER, more: 'opacity=".5"' } : { color: INK, more: 'opacity=".75"' });
 
-export function paintTop(top: Top, on: Shell, k: number): string {
-  const { color, more } = detail(top.color);
-  const put = (d: string, w: number, c = color, m = more) => (d ? stroke(d, w * k, c, m) : "");
-  const area = (d: string, c: string) => (d ? fill(d, c) : "");
+/** Something drawn on a round part: a line of some width, or an area. Points are an angle and a height. */
+export interface Mark {
+  points: readonly (readonly [number, number])[];
+  color: string;
+  /** Without it, it is an area. */
+  width?: number;
+  /** Under 1 what is below shines through. */
+  solid?: number;
+  /** More for a long line. */
+  steps?: number;
+}
+/** All that is on the shirt, one over the other. */
+export function topMarks(top: Top): Mark[] {
+  const plain = isDark(top.color) ? { color: PAPER, solid: 0.5 } : { color: INK, solid: 0.75 };
+  const put = (points: Mark["points"], width: number, more: Partial<Mark> = plain): Mark => ({ color: INK, points, width, ...more });
+  const area = (points: Mark["points"], color: string): Mark => ({ color, points });
+  const collar: Mark["points"] = [[-42, 0.99], [-20, 0.92], [0, 0.9], [20, 0.92], [42, 0.99]];
+  const accent = { color: top.accent };
   const hem = -hemOf(top);
   switch (top.cut) {
     case "tee":
-      return put(on.curve([[-42, 0.99], [-20, 0.92], [0, 0.9], [20, 0.92], [42, 0.99]]), 2.6);
+      return [put(collar, 2.6)];
     case "shirt":
-      return [0.24, 0.4, 0.56, 0.72].map((h) => put(on.curve([[-180, h], [180, h]], 40), 5, top.accent, "")).join("") +
-        put(on.curve([[-42, 0.99], [-20, 0.92], [0, 0.9], [20, 0.92], [42, 0.99]]), 2.6);
+      return [...[0.24, 0.4, 0.56, 0.72].map((h) => put([[-180, h], [180, h]], 5, { ...accent, steps: 40 })), put(collar, 2.6)];
     case "jacket":
-      return area(on.patch([[-34, 1], [0, 0.74], [34, 1]]), top.inner!) +
-        put(on.curve([[-34, 1], [0, 0.74], [34, 1]]), 3.4, INK, "") +
-        put(on.curve([[0, 0.74], [0, hem]]), 2.6) +
-        put(on.curve([[-62, 0.34], [-34, 0.22]]), 2.4) + put(on.curve([[62, 0.34], [34, 0.22]]), 2.4) +
-        put(on.curve([[-180, 0.07], [180, 0.07]], 40), 2.4);
+      return [
+        area([[-34, 1], [0, 0.74], [34, 1]], top.inner!), put([[-34, 1], [0, 0.74], [34, 1]], 3.4, {}), put([[0, 0.74], [0, hem]], 2.6),
+        put([[-62, 0.34], [-34, 0.22]], 2.4), put([[62, 0.34], [34, 0.22]], 2.4), put([[-180, 0.07], [180, 0.07]], 2.4, { ...plain, steps: 40 }),
+      ];
     case "sport":
-      return put(on.curve([[0, 0.97], [0, 0]]), 2.6, top.accent, "") +
-        put(on.curve([[-180, 0.62], [180, 0.62]], 40), 6, top.accent, "") +
-        put(on.curve([[-60, 0.97], [0, 0.93], [60, 0.97]]), 4.5, top.accent, "");
+      return [put([[0, 0.97], [0, 0]], 2.6, accent), put([[-180, 0.62], [180, 0.62]], 6, { ...accent, steps: 40 }), put([[-60, 0.97], [0, 0.93], [60, 0.97]], 4.5, accent)];
     case "suit":
-      return area(on.patch([[-32, 1], [0, 0.42], [32, 1]]), top.inner!) +
-        area(on.patch([[-8, 0.96], [8, 0.96], [5, 0.86], [9, 0.56], [0, 0.45], [-9, 0.56], [-5, 0.86]]), top.accent!) +
-        put(on.curve([[-32, 1], [0, 0.42], [32, 1]]), 3, INK, "") +
-        put(on.curve([[-32, 1], [-56, 0.82], [-42, 0.77], [-50, 0.7], [0, 0.42]]), 2.6) +
-        put(on.curve([[32, 1], [56, 0.82], [42, 0.77], [50, 0.7], [0, 0.42]]), 2.6) +
-        put(on.curve([[0, 0.42], [4, 0.2], [14, hem]]), 2.6) +
-        put(on.curve([[10, 0.36], [11, 0.355]]), 5) + put(on.curve([[12, 0.22], [13, 0.215]]), 5) +
-        put(on.curve([[-66, 0.2], [-34, 0.2]]), 2.6) + put(on.curve([[66, 0.2], [34, 0.2]]), 2.6) +
-        put(on.curve([[40, 0.66], [58, 0.67]]), 4, top.inner, "") +
-        put(on.curve([[180, 0.28], [180, hem]]), 2.6);
+      return [
+        area([[-32, 1], [0, 0.42], [32, 1]], top.inner!), area([[-8, 0.96], [8, 0.96], [5, 0.86], [9, 0.56], [0, 0.45], [-9, 0.56], [-5, 0.86]], top.accent!),
+        put([[-32, 1], [0, 0.42], [32, 1]], 3, {}),
+        put([[-32, 1], [-56, 0.82], [-42, 0.77], [-50, 0.7], [0, 0.42]], 2.6), put([[32, 1], [56, 0.82], [42, 0.77], [50, 0.7], [0, 0.42]], 2.6),
+        put([[0, 0.42], [4, 0.2], [14, hem]], 2.6), put([[10, 0.36], [11, 0.355]], 5), put([[12, 0.22], [13, 0.215]], 5),
+        put([[-66, 0.2], [-34, 0.2]], 2.6), put([[66, 0.2], [34, 0.2]], 2.6), put([[40, 0.66], [58, 0.67]], 4, { color: top.inner }), put([[180, 0.28], [180, hem]], 2.6),
+      ];
   }
 }
+
+const more = ({ solid }: Mark) => (solid === undefined ? "" : `opacity="${String(solid).replace(/^0/, "")}"`);
+/** The marks that are seen, as SVG. `k` is how wide a line of 1 is. */
+export const drawMarks = (marks: readonly Mark[], on: Shell, k: number): string => marks.map((m) => {
+  const d = m.width === undefined ? on.patch(m.points, m.steps) : on.curve(m.points, m.steps);
+  if (!d) return "";
+  return m.width === undefined ? fill(d, m.color, more(m)) : stroke(d, m.width * k, m.color, more(m));
+}).join("");
+export const paintTop = (top: Top, on: Shell, k: number): string => drawMarks(topMarks(top), on, k);
